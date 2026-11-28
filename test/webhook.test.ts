@@ -213,3 +213,45 @@ describe('POST /webhooks/waha — clasificación (S4)', () => {
     expect((await mensajes())[0].cita_wa_id).toBe('orig_1');
   });
 });
+
+describe('POST /webhooks/waha — entradas raras (S3)', () => {
+  it('firma con caracteres de más al final → 401 y nada guardado', async () => {
+    const raw = envelope(msg());
+    for (const h of [sign(raw) + 'a', sign(raw) + 'zz', sign(raw).slice(0, 127)])
+      expect((await post(raw, { 'x-webhook-hmac': h })).statusCode).toBe(401);
+    expect(await count('mensajes')).toBe(0);
+  });
+
+  it('content-type text/plain firmado → 415 y nada guardado', async () => {
+    const raw = envelope(msg());
+    const res = await app().inject({
+      method: 'POST',
+      url: '/webhooks/waha',
+      headers: { 'content-type': 'text/plain', 'x-webhook-hmac': sign(raw) },
+      payload: raw,
+    });
+    expect(res.statusCode).toBe(415);
+    expect(await count('mensajes')).toBe(0);
+  });
+
+  it('header de firma sin cuerpo → 401, no 500', async () => {
+    const res = await app().inject({ method: 'POST', url: '/webhooks/waha', headers: { 'x-webhook-hmac': sign('') } });
+    expect(res.statusCode).toBe(401);
+    expect(await count('mensajes')).toBe(0);
+  });
+
+  it('message.any firmado sin from → 400 y nada guardado', async () => {
+    const { from: _omit, ...sinFrom } = msg();
+    const res = await post(envelope(sinFrom));
+    expect(res.statusCode).toBe(400);
+    expect(await count('mensajes')).toBe(0);
+    expect(await count('clientas')).toBe(0);
+  });
+
+  it('dos webhooks simultáneos de una clienta nueva → una clienta y dos mensajes', async () => {
+    const [a, b] = await Promise.all([post(envelope(msg({ id: 'm1' }))), post(envelope(msg({ id: 'm2' })))]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect(await count('clientas')).toBe(1);
+    expect(await count('mensajes')).toBe(2);
+  });
+});

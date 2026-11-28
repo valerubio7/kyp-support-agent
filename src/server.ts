@@ -5,7 +5,8 @@ import { ingestMessage, type WahaMessage } from './ingest.js';
 import type { Waha } from './waha.js';
 
 export function hmacValid(raw: Buffer, key: string, header: unknown): boolean {
-  if (typeof header !== 'string') return false;
+  // Exactamente 128 dígitos hex: Buffer.from(...,'hex') ignora en silencio lo que sobra.
+  if (typeof header !== 'string' || !/^[0-9a-f]{128}$/i.test(header) || !Buffer.isBuffer(raw)) return false;
   const expected = createHmac('sha512', key).update(raw).digest();
   const got = Buffer.from(header, 'hex');
   return got.length === expected.length && timingSafeEqual(got, expected);
@@ -26,6 +27,8 @@ export function buildServer({ pool, hmacKey, waha }: { pool: pg.Pool; hmacKey?: 
   if (hmacKey && waha) {
     // Plugin encapsulado: el parser de cuerpo crudo solo vale para esta ruta.
     app.register(async (scope) => {
+      // Solo application/json y sin los parsers heredados (text/plain llegaría ya decodificado) → el resto da 415.
+      scope.removeAllContentTypeParsers();
       scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
       scope.post('/webhooks/waha', async (req, reply) => {
         const raw = req.body as Buffer;
@@ -36,8 +39,11 @@ export function buildServer({ pool, hmacKey, waha }: { pool: pg.Pool; hmacKey?: 
         } catch {
           return reply.code(400).send({ ok: false });
         }
-        if (body.event !== 'message.any' || !body.payload) return { ok: true };
-        await ingestMessage({ pool, waha }, { ...body.payload, session: body.session ?? 'default' });
+        if (body.event !== 'message.any') return { ok: true };
+        const p = body.payload;
+        if (!p || typeof p.id !== 'string' || typeof p.from !== 'string' || typeof p.to !== 'string' || typeof p.timestamp !== 'number')
+          return reply.code(400).send({ ok: false });
+        await ingestMessage({ pool, waha }, { ...(p as WahaMessage), session: body.session ?? 'default' });
         return { ok: true };
       });
     });

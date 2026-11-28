@@ -68,9 +68,15 @@ export async function ingestMessage(
         [clientaId, phone, lid],
       );
     } else {
-      clientaId = (
-        await pool.query('INSERT INTO clientas (telefono, wa_lid) VALUES ($1, $2) RETURNING id', [phone, lid])
-      ).rows[0].id;
+      // ON CONFLICT: dos webhooks simultáneos de una clienta nueva no deben chocar con el UNIQUE.
+      const ins = await pool.query(
+        'INSERT INTO clientas (telefono, wa_lid) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id',
+        [phone, lid],
+      );
+      clientaId =
+        ins.rows[0]?.id ??
+        (await pool.query('SELECT id FROM clientas WHERE telefono = $1 OR wa_lid = $2 ORDER BY id LIMIT 1', [phone, lid]))
+          .rows[0].id;
     }
   }
 
