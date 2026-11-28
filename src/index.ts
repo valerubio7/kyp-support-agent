@@ -1,0 +1,20 @@
+import { loadConfig } from './config.js';
+import { createPool } from './db.js';
+import { runMigrations } from './migrate.js';
+import { buildServer } from './server.js';
+
+let config;
+try {
+  config = loadConfig();
+} catch (err) {
+  console.error((err as Error).message);
+  process.exit(1);
+}
+
+const pool = createPool(config.DATABASE_URL);
+const applied = await runMigrations(pool);
+console.log(`Migraciones aplicadas: ${applied.join(', ') || 'ninguna'}`);
+
+const app = buildServer({ pool });
+await app.listen({ port: config.PORT, host: '0.0.0.0' });
+console.log(`Escuchando en :${config.PORT}`);

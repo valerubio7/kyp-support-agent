@@ -1,0 +1,19 @@
+import { z } from 'zod';
+
+const schema = z.object({
+  DATABASE_URL: z.string().min(1),
+  PORT: z.coerce.number().int().positive().default(3000),
+  WAHA_URL: z.string().url(),
+  WAHA_API_KEY: z.string().min(1),
+  WAHA_HMAC_KEY: z.string().min(1),
+  MEDIA_DIR: z.string().min(1),
+});
+
+export type Config = z.infer<typeof schema>;
+
+export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
+  const r = schema.safeParse(env);
+  if (r.success) return r.data;
+  const msg = r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+  throw new Error(`Configuración inválida (variables de entorno): ${msg}`);
+}

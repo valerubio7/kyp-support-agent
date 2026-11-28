@@ -1,1 +1,50 @@
 # kyp-support-agent
+
+Agente de atención por WhatsApp para KYP. Diseño en `docs/diseno-tecnico.md`; entregas en `odd/tasks/`.
+
+## Desarrollo
+
+Requiere Node 26 y Docker.
+
+```bash
+npm install
+npm run build        # tsc → dist/
+npm run test:docker  # levanta un Postgres descartable, corre Vitest y lo baja
+```
+
+Los tests usan un Postgres real vía `TEST_DATABASE_URL` y dejan el schema vacío al empezar cada test.
+`npm run test:docker` usa `docker-compose.test.yml` (`127.0.0.1:54329`, datos en tmpfs). Para usar tu propia base:
+`TEST_DATABASE_URL=postgres://... npm test` (**borra el schema `public`**).
+
+Para correr la app local: copiá `.env.example` a `.env`, descomentá las variables del final y `npm run dev`.
+
+## Variables de entorno
+
+| Variable | Uso |
+| --- | --- |
+| `POSTGRES_PASSWORD` | Contraseña de Postgres (compose arma `DATABASE_URL`). |
+| `WAHA_API_KEY` | Clave de la API de WAHA (header `X-Api-Key`). |
+| `WAHA_HMAC_KEY` | Clave con la que WAHA firma los webhooks. |
+| `APP_PORT` | Puerto publicado de `app` (default 3000). |
+| `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
+
+La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `MEDIA_DIR` (y opcional `PORT`); si falta una, termina diciendo cuál.
+Al arrancar aplica las migraciones pendientes de `migrations/`.
+
+## Despliegue (Dokploy / docker compose)
+
+`docker-compose.yml` define `app`, `waha` y `postgres` con volúmenes persistentes (`pgdata`, `waha_sessions`, `media`).
+Solo `app` se publica (en Dokploy, dominio + TLS por Traefik). Postgres no se publica y WAHA solo escucha en `127.0.0.1`.
+`GET /health` devuelve `200 {"ok":true}` si la base responde, `503` si no.
+
+## Vincular WhatsApp (WAHA)
+
+WAHA no es público, así que se llega por túnel SSH:
+
+```bash
+ssh -L 3001:127.0.0.1:3001 usuario@servidor   # el puerto es WAHA_PORT
+```
+
+Abrí `http://localhost:3001/dashboard`, usá la `WAHA_API_KEY`, iniciá la sesión `default` y escaneá el QR
+desde WhatsApp → Dispositivos vinculados. La sesión queda en el volumen `waha_sessions`.
+El webhook global (`message.any`, firmado con HMAC, con reintentos) ya viene configurado por variables de entorno en compose.

@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+.git
+.atl
+coverage
+test
+docs
+odd
