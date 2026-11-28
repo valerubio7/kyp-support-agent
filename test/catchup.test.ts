@@ -130,3 +130,66 @@ describe('puesta al día — aislamiento por chat (S6)', () => {
     }
   });
 });
+
+describe('puesta al día liviana (S7)', () => {
+  const T = 1700000000;
+  const msgUrls = () => stub.hits.map((h) => h.url).filter((u) => u.includes('/messages'));
+  const only = (id: string, msgs: object[]) => {
+    const saved = [chats.slice(), messages[id]];
+    chats.splice(0, chats.length, { id });
+    messages[id] = msgs;
+    return () => { chats.splice(0, chats.length, ...(saved[0] as { id: string }[])); messages[id] = saved[1] as object[]; };
+  };
+
+  it('chat con mensajes guardados pide solo los posteriores al último, con margen de 60 s', async () => {
+    await run();
+    stub.hits.length = 0;
+    await run();
+    expect(msgUrls()).toEqual(['/api/sess/chats/5493434802909%40c.us/messages?limit=50&filter.timestamp.gte=1699999940&downloadMedia=true']);
+    expect(await count()).toBe(3);
+  });
+
+  it('@lid (wa_lid) y contacto del equipo también se mapean a sus mensajes guardados', async () => {
+    const lid = '9876@lid';
+    await pool.query("INSERT INTO clientas (wa_lid) VALUES ($1)", [lid]);
+    await pool.query("INSERT INTO contactos_equipo (nombre, telefono) VALUES ('Eq', '5491100000000')");
+    await pool.query(
+      `INSERT INTO mensajes (wa_id, clienta_id, direccion, origen, tipo, enviado_at)
+       VALUES ('l1', (SELECT id FROM clientas WHERE wa_lid = $1), 'entrante', 'clienta', 'texto', to_timestamp($2))`,
+      [lid, T + 500],
+    );
+    await pool.query(
+      `INSERT INTO mensajes (wa_id, contacto_id, direccion, origen, tipo, enviado_at)
+       VALUES ('e1', (SELECT id FROM contactos_equipo LIMIT 1), 'entrante', 'equipo', 'texto', to_timestamp($1))`,
+      [T + 900],
+    );
+    const restore = only(lid, []);
+    chats.push({ id: '5491100000000@c.us' }, { id: '5492222222222@c.us' });
+    try {
+      await run();
+    } finally {
+      restore();
+    }
+    const urls = msgUrls();
+    expect(urls.some((u) => u.includes('9876%40lid') && u.includes(`filter.timestamp.gte=${T + 440}&`))).toBe(true);
+    expect(urls.some((u) => u.includes('5491100000000') && u.includes(`filter.timestamp.gte=${T + 840}&`))).toBe(true);
+    // sin nada guardado: pedido completo, sin filtro
+    expect(urls).toContain('/api/sess/chats/5492222222222%40c.us/messages?limit=50&downloadMedia=true');
+  });
+
+  it('media pendiente más vieja que el último mensaje baja el corte para poder recuperarla', async () => {
+    await pool.query("INSERT INTO clientas (telefono) VALUES ('5493434802909')");
+    const ins = (id: string, ts: number, mt: string | null) =>
+      pool.query(
+        `INSERT INTO mensajes (wa_id, clienta_id, direccion, origen, tipo, media_mimetype, enviado_at)
+         VALUES ($1, 1, 'entrante', 'clienta', 'imagen', $3, to_timestamp($2))`,
+        [id, ts, mt],
+      );
+    await ins('false_5493434802909@c.us_C', T, 'image/jpeg');
+    await ins('late', T + 1000, null);
+    await run();
+    expect(msgUrls()[0]).toContain(`filter.timestamp.gte=${T - 60}&`);
+    const row = (await pool.query("SELECT media_path FROM mensajes WHERE wa_id = 'false_5493434802909@c.us_C'")).rows[0];
+    expect(row.media_path).toBeTruthy();
+  });
+});

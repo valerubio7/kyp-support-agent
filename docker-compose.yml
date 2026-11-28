@@ -10,6 +10,7 @@ services:
       WAHA_HMAC_KEY: ${WAHA_HMAC_KEY}
       WAHA_SESSION: default
       MEDIA_DIR: /data/media
+      MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-104857600}
     volumes:
       - media:/data/media
     depends_on:

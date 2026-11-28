@@ -1,16 +1,33 @@
+import { createWriteStream } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { WahaMessage } from './ingest.js';
 
 export type ResolveLid = (session: string, lid: string) => Promise<{ lid: string; pn: string | null }>;
 
 export interface Waha {
   resolveLid: ResolveLid;
-  /** Descarga un archivo de media; solo del origen de WAHA_URL (la URL viene del payload). */
-  downloadMedia(url: string): Promise<Buffer>;
+  /** Descarga en streaming a `dest`; solo del origen de WAHA_URL (la URL viene del payload). Con tope y timeout; si falla no deja archivo parcial. */
+  downloadMedia(url: string, dest: string): Promise<void>;
   listChats(session: string, limit: number): Promise<{ id: string }[]>;
-  chatMessages(session: string, chatId: string, limit: number): Promise<Omit<WahaMessage, 'session'>[]>;
+  chatMessages(session: string, chatId: string, limit: number, sinceTs?: number): Promise<Omit<WahaMessage, 'session'>[]>;
 }
 
-export function createWaha({ url, apiKey }: { url: string; apiKey: string }): Waha {
+export const DEFAULT_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
+export const DEFAULT_MEDIA_TIMEOUT_MS = 120_000;
+
+export function createWaha({
+  url,
+  apiKey,
+  mediaMaxBytes = DEFAULT_MEDIA_MAX_BYTES,
+  mediaTimeoutMs = DEFAULT_MEDIA_TIMEOUT_MS,
+}: {
+  url: string;
+  apiKey: string;
+  mediaMaxBytes?: number;
+  mediaTimeoutMs?: number;
+}): Waha {
   const base = url.replace(/\/$/, '');
   const headers = { 'X-Api-Key': apiKey };
   const getJson = async <T>(path: string, label: string): Promise<T> => {
@@ -22,12 +39,28 @@ export function createWaha({ url, apiKey }: { url: string; apiKey: string }): Wa
     resolveLid: (session, lid) =>
       getJson(`/api/${encodeURIComponent(session)}/lids/${encodeURIComponent(lid)}`, 'lids'),
 
-    async downloadMedia(mediaUrl) {
+    async downloadMedia(mediaUrl, dest) {
       if (new URL(mediaUrl).origin !== new URL(base).origin) throw new Error('origen de media no permitido');
-      // redirect:'error': un redirect podría sacar la clave de API hacia otro origen.
-      const res = await fetch(mediaUrl, { headers, redirect: 'error' });
-      if (!res.ok) throw new Error(`WAHA media respondió ${res.status}`);
-      return Buffer.from(await res.arrayBuffer());
+      const tooBig = () => new Error(`media excede MEDIA_MAX_BYTES (${mediaMaxBytes})`);
+      try {
+        // El timeout cubre también la lectura del cuerpo. redirect:'error': un redirect podría sacar la clave de API hacia otro origen.
+        const res = await fetch(mediaUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(mediaTimeoutMs) });
+        if (!res.ok) throw new Error(`WAHA media respondió ${res.status}`);
+        if (!res.body) throw new Error('WAHA media sin cuerpo');
+        if (Number(res.headers.get('content-length')) > mediaMaxBytes) throw tooBig();
+        let seen = 0;
+        const cap = new Transform({
+          transform(chunk: Buffer, _enc, cb) {
+            seen += chunk.length;
+            cb(seen > mediaMaxBytes ? tooBig() : null, chunk);
+          },
+        });
+        await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), cap, createWriteStream(dest));
+      } catch (err) {
+        await rm(dest, { force: true });
+        if ((err as Error).name === 'TimeoutError') throw new Error(`descarga de media excedió el tiempo (${mediaTimeoutMs} ms)`);
+        throw err;
+      }
     },
 
     async listChats(session, limit) {
@@ -38,9 +71,10 @@ export function createWaha({ url, apiKey }: { url: string; apiKey: string }): Wa
       return chats.filter((c): c is { id: string } => typeof c?.id === 'string');
     },
 
-    chatMessages: (session, chatId, limit) =>
+    // filter.timestamp.gte (segundos unix): confirmado en la doc de WAHA (how-to/chats).
+    chatMessages: (session, chatId, limit, sinceTs) =>
       getJson(
-        `/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages?limit=${limit}&downloadMedia=true`,
+        `/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages?limit=${limit}${sinceTs === undefined ? '' : `&filter.timestamp.gte=${sinceTs}`}&downloadMedia=true`,
         'messages',
       ),
   };

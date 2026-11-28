@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type pg from 'pg';
 import type { Waha } from './waha.js';
@@ -47,14 +46,34 @@ async function saveMedia(
   m: WahaMessage,
   url: string,
 ): Promise<void> {
+  // Claim: lock de sesión por mensaje en una conexión dedicada; si otra entrega ya está bajando este archivo, no se baja dos veces.
+  // Se libera solo si la conexión muere. shortcut: ocupa una conexión del pool durante la descarga (máx. el timeout); con mucha concurrencia de media, subir el pool.
+  const client = await pool.connect();
   try {
-    if (!mediaDir) throw new Error('MEDIA_DIR no configurado');
-    const path = join(mediaDir, mediaFileName(m));
-    await writeFile(path, await waha.downloadMedia(url));
-    await pool.query('UPDATE mensajes SET media_path = $2 WHERE wa_id = $1', [m.id, path]);
-  } catch (err) {
-    const reason = (err as Error).message.slice(0, 200);
-    await pool.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, reason]);
+    const got = (await client.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok', [m.id])).rows[0].ok;
+    if (!got) return;
+    try {
+      // Revalidar dentro del lock: la entrega anterior pudo terminar entre el SELECT y el lock.
+      const pending = await client.query(
+        'SELECT 1 FROM mensajes WHERE wa_id = $1 AND media_path IS NULL AND media_error IS NULL',
+        [m.id],
+      );
+      if (!pending.rowCount) return;
+      try {
+        if (!mediaDir) throw new Error('MEDIA_DIR no configurado');
+        const path = join(mediaDir, mediaFileName(m));
+        await waha.downloadMedia(url, path);
+        await client.query('UPDATE mensajes SET media_path = $2 WHERE wa_id = $1', [m.id, path]);
+      } catch (err) {
+        const reason = (err as Error).message.slice(0, 200);
+        // Si este UPDATE falla se propaga (500): WAHA reintenta y la fila sigue pendiente, o sea recuperable.
+        await client.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, reason]);
+      }
+    } finally {
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [m.id]);
+    }
+  } finally {
+    client.release();
   }
 }
 
@@ -73,8 +92,13 @@ export async function ingestMessage(
   const chat = m.fromMe ? m.to : m.from;
   if (!isIndividualChat(chat)) return 'discarded';
 
-  const dup = await pool.query('SELECT 1 FROM mensajes WHERE wa_id = $1', [m.id]);
-  if (dup.rowCount) return 'duplicate';
+  const dup = await pool.query('SELECT media_path, media_error FROM mensajes WHERE wa_id = $1', [m.id]);
+  if (dup.rowCount) {
+    const { media_path, media_error } = dup.rows[0];
+    // Media pendiente (nunca bajada ni fallida): reintento por webhook repetido o puesta al día.
+    if (m.hasMedia && m.media?.url && media_path === null && media_error === null) await saveMedia(deps, m, m.media.url);
+    return 'duplicate';
+  }
 
   let lid: string | null = null;
   let phone: string | null = null;

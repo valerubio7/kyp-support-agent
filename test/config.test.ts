@@ -19,4 +19,10 @@ describe('config (S1)', () => {
     delete env[name];
     expect(() => loadConfig(env)).toThrow(new RegExp(`\\b${name}\\b`));
   });
+
+  it('MEDIA_MAX_BYTES: 100 MB por defecto, configurable, inválido nombra la variable', () => {
+    expect(loadConfig(full).MEDIA_MAX_BYTES).toBe(104857600);
+    expect(loadConfig({ ...full, MEDIA_MAX_BYTES: '2048' }).MEDIA_MAX_BYTES).toBe(2048);
+    expect(() => loadConfig({ ...full, MEDIA_MAX_BYTES: '0' })).toThrow(/MEDIA_MAX_BYTES/);
+  });
 });

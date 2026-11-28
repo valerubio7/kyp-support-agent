@@ -17,7 +17,7 @@ const pool = createPool(config.DATABASE_URL);
 const applied = await runMigrations(pool);
 console.log(`Migraciones aplicadas: ${applied.join(', ') || 'ninguna'}`);
 
-const waha = createWaha({ url: config.WAHA_URL, apiKey: config.WAHA_API_KEY });
+const waha = createWaha({ url: config.WAHA_URL, apiKey: config.WAHA_API_KEY, mediaMaxBytes: config.MEDIA_MAX_BYTES });
 const app = buildServer({ pool, hmacKey: config.WAHA_HMAC_KEY, waha, mediaDir: config.MEDIA_DIR });
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);

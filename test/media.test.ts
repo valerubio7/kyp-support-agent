@@ -1,4 +1,6 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
@@ -18,13 +20,35 @@ let wahaStub: Stub;
 let foreign: Stub;
 let status = 200;
 
-const post = (payload: object) => {
+interface Raw { url: string; hits: string[]; close: () => Promise<void> }
+/** Servidor crudo (headers y cuerpo a mano) para redirects, cuerpos lentos o sin content-length. */
+const startRaw = async (handler: (req: IncomingMessage, res: ServerResponse) => void): Promise<Raw> => {
+  const hits: string[] = [];
+  const server = createServer((req, res) => {
+    hits.push(req.url!);
+    handler(req, res);
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    hits,
+    close: () => new Promise((r) => { server.close(() => r()); server.closeAllConnections(); }),
+  };
+};
+let raws: Raw[] = [];
+const raw_ = async (h: (req: IncomingMessage, res: ServerResponse) => void) => {
+  const r = await startRaw(h);
+  raws.push(r);
+  return r;
+};
+
+const post = (payload: object, o: { waha?: { mediaMaxBytes?: number; mediaTimeoutMs?: number }; pool?: pg.Pool; url?: string } = {}) => {
   const raw = JSON.stringify({ event: 'message.any', session: 'default', payload });
   return buildServer({
-    pool,
+    pool: o.pool ?? pool,
     hmacKey: KEY,
     mediaDir: dir,
-    waha: createWaha({ url: wahaStub.url, apiKey: 'secret' }),
+    waha: createWaha({ url: o.url ?? wahaStub.url, apiKey: 'secret', ...o.waha }),
   }).inject({
     method: 'POST',
     url: '/webhooks/waha',
@@ -63,6 +87,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   await wahaStub.close();
+  await Promise.all(raws.map((r) => r.close()));
+  raws = [];
   await rm(dir, { recursive: true, force: true });
 });
 
@@ -142,5 +168,161 @@ describe('media (S5)', () => {
     const [row] = await rows();
     expect(row.media_path).toBeNull();
     expect(row.media_error).toBeNull();
+  });
+});
+
+const U = (r: { url: string }) => `${r.url}/f.jpeg`;
+const expectFailed = async (re: RegExp) => {
+  const [row] = await rows();
+  expect(row.media_path).toBeNull();
+  expect(row.media_error).toMatch(re);
+  expect(await readdir(dir)).toHaveLength(0);
+};
+
+describe('media acotada (S7)', () => {
+  it('pasa del tope sin content-length → corta, borra el parcial, media_error, 200', async () => {
+    const srv = await raw_((_req, res) => {
+      res.writeHead(200);
+      const t = setInterval(() => res.write(Buffer.alloc(1024)), 5);
+      res.on('close', () => clearInterval(t));
+    });
+    const res = await post(media(U(srv)), { waha: { mediaMaxBytes: 4096 }, url: srv.url });
+    expect(res.statusCode).toBe(200);
+    await expectFailed(/MEDIA_MAX_BYTES/);
+  });
+
+  it('content-length mayor al tope → se rechaza sin escribir nada', async () => {
+    const srv = await raw_((_req, res) => {
+      res.writeHead(200, { 'content-length': '5000000' });
+      res.write('x');
+    });
+    const res = await post(media(U(srv)), { waha: { mediaMaxBytes: 1000 }, url: srv.url });
+    expect(res.statusCode).toBe(200);
+    await expectFailed(/MEDIA_MAX_BYTES/);
+  });
+
+  it('un archivo justo en el tope se guarda', async () => {
+    const res = await post(media(`${wahaStub.url}/x`), { waha: { mediaMaxBytes: BYTES.length } });
+    expect(res.statusCode).toBe(200);
+    const [row] = await rows();
+    expect(await readFile(row.media_path)).toEqual(BYTES);
+  });
+
+  it('se cuelga a mitad del cuerpo → timeout, borra el parcial, media_error, 200', async () => {
+    const srv = await raw_((_req, res) => { res.writeHead(200); res.write('parcial'); });
+    const res = await post(media(U(srv)), { waha: { mediaTimeoutMs: 300 }, url: srv.url });
+    expect(res.statusCode).toBe(200);
+    await expectFailed(/tiempo/);
+  });
+});
+
+describe('media recuperable (S7)', () => {
+  const pending = (over = {}) => media('', { media: { url: null, mimetype: 'image/jpeg' }, ...over });
+
+  it('duplicado con media pendiente reintenta la descarga y no crea otra fila', async () => {
+    await post(pending());
+    expect((await rows())[0].media_path).toBeNull();
+    const res = await post(media(`${wahaStub.url}/x`));
+    expect(res.statusCode).toBe(200);
+    const all = await rows();
+    expect(all).toHaveLength(1);
+    expect(await readFile(all[0].media_path)).toEqual(BYTES);
+    expect(all[0].media_error).toBeNull();
+    expect(wahaStub.hits).toHaveLength(1);
+  });
+
+  it('con media_error ya fijado no reintenta; con media_path ya bajado tampoco', async () => {
+    status = 404;
+    await post(media(`${wahaStub.url}/x`));
+    status = 200;
+    await post(media(`${wahaStub.url}/x`));
+    expect(wahaStub.hits).toHaveLength(1);
+    expect((await rows())[0].media_path).toBeNull();
+  });
+
+  it('dos entregas simultáneas del mismo pendiente descargan una sola vez', async () => {
+    await post(pending());
+    const srv = await raw_((_req, res) => { setTimeout(() => res.writeHead(200).end(BYTES), 300); });
+    const p = media(U(srv));
+    const out = await Promise.all([post(p, { url: srv.url }), post(p, { url: srv.url })]);
+    expect(out.map((r) => r.statusCode)).toEqual([200, 200]);
+    expect(srv.hits).toHaveLength(1);
+    const [row] = await rows();
+    expect(await readFile(row.media_path)).toEqual(BYTES);
+    expect(await readdir(dir)).toHaveLength(1);
+  });
+
+  it('si falla el UPDATE de media_error responde 500 (WAHA reintenta) y el mensaje sigue recuperable', async () => {
+    status = 404;
+    // La escritura de media_error pasa por la conexión dedicada del pool: se la hace fallar ahí.
+    const failing = (c: pg.PoolClient) =>
+      new Proxy(c, {
+        get: (t, k) =>
+          k === 'query'
+            ? (sql: unknown, ...a: unknown[]) =>
+                typeof sql === 'string' && sql.includes('SET media_error')
+                  ? Promise.reject(new Error('db caída'))
+                  : (t.query as (...x: unknown[]) => unknown)(sql, ...a)
+            : Reflect.get(t, k),
+      });
+    const flaky = new Proxy(pool, {
+      get: (t, k) => {
+        if (k === 'connect') return async () => failing(await t.connect());
+        const v = Reflect.get(t, k);
+        return typeof v === 'function' ? v.bind(t) : v; // bind: pool.query internamente llama this.connect
+      },
+    });
+    const res = await post(media(`${wahaStub.url}/x`), { pool: flaky });
+    expect(res.statusCode).toBe(500);
+    const [row] = await rows();
+    expect([row.media_path, row.media_error]).toEqual([null, null]);
+    status = 200;
+    expect((await post(media(`${wahaStub.url}/x`))).statusCode).toBe(200);
+    expect((await rows())[0].media_path).toBeTruthy();
+  });
+});
+
+describe('media — guarda de origen y de ruta (regresión)', () => {
+  const forms: [string, (w: Raw, f: Stub) => string, boolean][] = [
+    ['userinfo http://A@B/', (w, f) => `http://${new URL(w.url).host}@${new URL(f.url).host}/f`, false],
+    ['//host sin esquema', (_w, f) => `//${new URL(f.url).host}/f`, false],
+    ['otro puerto', (_w, f) => `${f.url}/f`, false],
+    ['https', (w) => `https://${new URL(w.url).host}/f`, false],
+    ['IPv4 mapeada [::ffff:127.0.0.1]', (w) => `http://[::ffff:127.0.0.1]:${new URL(w.url).port}/f`, false],
+    ['302 a un stub ajeno', (_w, f) => `${f.url}/redirigido`, true],
+  ];
+  it.each(forms)('%s → media_error, el ajeno no recibe nada, media_path null', async (_n, build, viaRedirect) => {
+    const w = await raw_((_req, res) => {
+      if (viaRedirect) res.writeHead(302, { location: `${foreign.url}/robo` }).end();
+      else res.writeHead(200).end(BYTES);
+    });
+    const target = viaRedirect ? `${w.url}/redirige` : build(w, foreign);
+    const res = await post(media(target), { url: w.url });
+    expect(res.statusCode).toBe(200);
+    expect(foreign.hits).toHaveLength(0);
+    expect(w.hits).toHaveLength(viaRedirect ? 1 : 0);
+    await expectFailed(/./);
+  });
+
+  it.each(['../../victim', 'a/b/../../../passwd'])('id hostil %s cae directo en MEDIA_DIR y no toca el padre', async (id) => {
+    const parent = await mkdtemp(join(tmpdir(), 'kyp-parent-'));
+    const saved = dir;
+    dir = join(parent, 'media');
+    await mkdir(dir);
+    await writeFile(join(parent, 'victim'), 'intacto');
+    await writeFile(join(parent, 'passwd'), 'intacto');
+    try {
+      const res = await post(media(`${wahaStub.url}/x`, { id, media: { url: `${wahaStub.url}/x`, mimetype: 'image/jpeg', filename: `${id}.jpg` } }));
+      expect(res.statusCode).toBe(200);
+      const [row] = await rows();
+      expect(join(row.media_path, '..')).toBe(dir);
+      expect(await readdir(dir)).toHaveLength(1);
+      expect((await readdir(parent)).sort()).toEqual(['media', 'passwd', 'victim']);
+      expect(await readFile(join(parent, 'victim'), 'utf8')).toBe('intacto');
+      expect(await readFile(join(parent, 'passwd'), 'utf8')).toBe('intacto');
+    } finally {
+      dir = saved;
+      await rm(parent, { recursive: true, force: true });
+    }
   });
 });
