@@ -17,6 +17,9 @@ export interface WahaMessage {
   session: string;
 }
 
+// Marca "sin URL": no cuenta como pendiente (no traba la puesta al día) pero se reintenta si una entrega posterior trae la URL.
+const SIN_URL = 'WAHA no entregó la URL de la media';
+
 export type IngestResult = 'stored' | 'duplicate' | 'discarded';
 
 // Teléfono = dígitos del id de WhatsApp sin sufijo (5493434802909@c.us → 5493434802909); es el formato de clientas.telefono y contactos_equipo.telefono.
@@ -55,15 +58,15 @@ async function saveMedia(
     try {
       // Revalidar dentro del lock: la entrega anterior pudo terminar entre el SELECT y el lock.
       const pending = await client.query(
-        'SELECT 1 FROM mensajes WHERE wa_id = $1 AND media_path IS NULL AND media_error IS NULL',
-        [m.id],
+        'SELECT 1 FROM mensajes WHERE wa_id = $1 AND media_path IS NULL AND (media_error IS NULL OR media_error = $2)',
+        [m.id, SIN_URL],
       );
       if (!pending.rowCount) return;
       try {
         if (!mediaDir) throw new Error('MEDIA_DIR no configurado');
         const path = join(mediaDir, mediaFileName(m));
         await waha.downloadMedia(url, path);
-        await client.query('UPDATE mensajes SET media_path = $2 WHERE wa_id = $1', [m.id, path]);
+        await client.query('UPDATE mensajes SET media_path = $2, media_error = NULL WHERE wa_id = $1', [m.id, path]);
       } catch (err) {
         const reason = (err as Error).message.slice(0, 200);
         // Si este UPDATE falla se propaga (500): WAHA reintenta y la fila sigue pendiente, o sea recuperable.
@@ -96,7 +99,8 @@ export async function ingestMessage(
   if (dup.rowCount) {
     const { media_path, media_error } = dup.rows[0];
     // Media pendiente (nunca bajada ni fallida): reintento por webhook repetido o puesta al día.
-    if (m.hasMedia && m.media?.url && media_path === null && media_error === null) await saveMedia(deps, m, m.media.url);
+    if (m.hasMedia && m.media?.url && media_path === null && (media_error === null || media_error === SIN_URL))
+      await saveMedia(deps, m, m.media.url);
     return 'duplicate';
   }
 
@@ -160,5 +164,6 @@ export async function ingestMessage(
   );
   if (!r.rowCount) return 'duplicate';
   if (m.hasMedia && m.media?.url) await saveMedia(deps, m, m.media.url);
+  else if (m.hasMedia) await pool.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, SIN_URL]);
   return 'stored';
 }

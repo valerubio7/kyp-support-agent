@@ -161,12 +161,21 @@ describe('media (S5)', () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it('hasMedia sin media.url → se guarda sin descargar y sin error', async () => {
+  it('hasMedia sin media.url → se guarda sin descargar, marcado como sin URL (no queda pendiente)', async () => {
     const res = await post(media('', { media: null }));
     expect(res.statusCode).toBe(200);
     expect(wahaStub.hits).toHaveLength(0);
     const [row] = await rows();
     expect(row.media_path).toBeNull();
+    expect(row.media_error).toBe('WAHA no entregó la URL de la media');
+  });
+
+  it('sin URL primero y con URL después (reintento o puesta al día) → se descarga', async () => {
+    await post(media('', { media: null }));
+    expect((await post(media(`${wahaStub.url}/api/files/default/a.jpeg`))).statusCode).toBe(200);
+    expect(wahaStub.hits).toHaveLength(1);
+    const [row] = await rows();
+    expect(row.media_path).not.toBeNull();
     expect(row.media_error).toBeNull();
   });
 });
