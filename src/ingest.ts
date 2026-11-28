@@ -35,7 +35,8 @@ export async function ingestMessage(
   m: WahaMessage,
 ): Promise<IngestResult> {
   const chat = m.fromMe ? m.to : m.from;
-  if (chat.endsWith('@g.us') || chat === 'status@broadcast') return 'discarded';
+  // Allowlist de chats individuales: grupos, estados, canales y listas de difusión quedan afuera.
+  if (!/@(c\.us|s\.whatsapp\.net|lid)$/.test(chat)) return 'discarded';
 
   const dup = await pool.query('SELECT 1 FROM mensajes WHERE wa_id = $1', [m.id]);
   if (dup.rowCount) return 'duplicate';
@@ -59,12 +60,19 @@ export async function ingestMessage(
     contactoId = contacto.id;
   } else {
     const found = (
-      await pool.query('SELECT id FROM clientas WHERE telefono = $1 OR wa_lid = $2 ORDER BY id LIMIT 1', [phone, lid])
+      // Gana la clienta del teléfono: así setear telefono nunca choca con el UNIQUE.
+      await pool.query(
+        'SELECT id FROM clientas WHERE telefono = $1 OR wa_lid = $2 ORDER BY (telefono = $1) DESC NULLS LAST, id LIMIT 1',
+        [phone, lid],
+      )
     ).rows[0];
     if (found) {
       clientaId = found.id;
+      // shortcut: si el @lid ya es de otra clienta (creada antes de resolverse) no se fusionan; queda duplicada hasta que haga falta fusionar.
       await pool.query(
-        'UPDATE clientas SET telefono = COALESCE(telefono, $2), wa_lid = COALESCE(wa_lid, $3) WHERE id = $1',
+        `UPDATE clientas SET telefono = COALESCE(telefono, $2),
+           wa_lid = CASE WHEN wa_lid IS NULL AND NOT EXISTS (SELECT 1 FROM clientas WHERE wa_lid = $3) THEN $3 ELSE wa_lid END
+         WHERE id = $1`,
         [clientaId, phone, lid],
       );
     } else {

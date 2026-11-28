@@ -39,6 +39,7 @@ export function buildServer({ pool, hmacKey, waha }: { pool: pg.Pool; hmacKey?: 
         } catch {
           return reply.code(400).send({ ok: false });
         }
+        if (!body || typeof body !== 'object') return reply.code(400).send({ ok: false });
         if (body.event !== 'message.any') return { ok: true };
         const p = body.payload;
         if (!p || typeof p.id !== 'string' || typeof p.from !== 'string' || typeof p.to !== 'string' || typeof p.timestamp !== 'number')

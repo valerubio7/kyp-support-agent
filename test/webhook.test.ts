@@ -14,9 +14,11 @@ const VECTOR =
 let pool: pg.Pool;
 let lids: Record<string, string | null> = {};
 const lidCalls: string[][] = [];
+let lidFails = false;
 const waha: Waha = {
   resolveLid: async (session, lid) => {
     lidCalls.push([session, lid]);
+    if (lidFails) throw new Error('WAHA no responde');
     return { lid, pn: lids[lid] ?? null };
   },
 };
@@ -54,6 +56,7 @@ beforeEach(async () => {
   await pool.query('TRUNCATE mensajes, clientas, contactos_equipo RESTART IDENTITY CASCADE');
   lids = {};
   lidCalls.length = 0;
+  lidFails = false;
 });
 
 describe('POST /webhooks/waha — firma (S3)', () => {
@@ -253,5 +256,38 @@ describe('POST /webhooks/waha — entradas raras (S3)', () => {
     expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
     expect(await count('clientas')).toBe(1);
     expect(await count('mensajes')).toBe(2);
+  });
+});
+
+describe('POST /webhooks/waha — advertencias de la revisión (S3, S4)', () => {
+  it('canales (@newsletter) y listas de difusión (@broadcast) → 200 sin guardar nada', async () => {
+    for (const p of [
+      msg({ id: 'n1', from: '120363000000000000@newsletter' }),
+      msg({ id: 'b1', fromMe: true, source: 'app', to: '1700000000@broadcast' }),
+    ])
+      expect((await post(envelope(p))).statusCode).toBe(200);
+    expect(await count('mensajes')).toBe(0);
+    expect(await count('clientas')).toBe(0);
+  });
+
+  it('cuerpo firmado que no es un objeto (null) → 400 y nada guardado', async () => {
+    expect((await post('null')).statusCode).toBe(400);
+    expect(await count('mensajes')).toBe(0);
+  });
+
+  it('@lid que resuelve a un teléfono de otra clienta → va a la del teléfono, sin 500', async () => {
+    await pool.query("INSERT INTO clientas (wa_lid) VALUES ('9@lid')");
+    const b = (await pool.query("INSERT INTO clientas (telefono) VALUES ('549111') RETURNING id")).rows[0].id;
+    lids['9@lid'] = '549111@c.us';
+    expect((await post(envelope(msg({ id: 'l1', from: '9@lid' })))).statusCode).toBe(200);
+    expect((await mensajes()).map((r) => Number(r.clienta_id))).toEqual([Number(b)]);
+    expect(await count('clientas')).toBe(2);
+  });
+
+  it('WAHA falla al resolver un @lid → 500 (WAHA reintenta) y nada guardado', async () => {
+    lidFails = true;
+    expect((await post(envelope(msg({ id: 'l2', from: '8@lid' })))).statusCode).toBe(500);
+    expect(await count('mensajes')).toBe(0);
+    expect(await count('clientas')).toBe(0);
   });
 });
