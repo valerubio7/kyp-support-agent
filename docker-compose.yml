@@ -8,6 +8,7 @@ services:
       WAHA_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY}
       WAHA_HMAC_KEY: ${WAHA_HMAC_KEY}
+      WAHA_SESSION: default
       MEDIA_DIR: /data/media
     volumes:
       - media:/data/media
@@ -22,6 +23,10 @@ services:
     restart: unless-stopped
     environment:
       WAHA_API_KEY: ${WAHA_API_KEY}
+      # media.url se arma con esta base: tiene que ser alcanzable desde `app`.
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "true"
+      WAHA_API_DOWNLOAD_MEDIA: "true"
       WHATSAPP_HOOK_URL: http://app:3000/webhooks/waha
       WHATSAPP_HOOK_EVENTS: message.any
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_HMAC_KEY}

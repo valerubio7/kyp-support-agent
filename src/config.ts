@@ -6,6 +6,7 @@ const schema = z.object({
   WAHA_URL: z.string().url(),
   WAHA_API_KEY: z.string().min(1),
   WAHA_HMAC_KEY: z.string().min(1),
+  WAHA_SESSION: z.string().min(1).default('default'),
   MEDIA_DIR: z.string().min(1),
 });
 

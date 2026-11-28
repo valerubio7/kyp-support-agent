@@ -12,7 +12,7 @@ export function hmacValid(raw: Buffer, key: string, header: unknown): boolean {
   return got.length === expected.length && timingSafeEqual(got, expected);
 }
 
-export function buildServer({ pool, hmacKey, waha }: { pool: pg.Pool; hmacKey?: string; waha?: Waha }) {
+export function buildServer({ pool, hmacKey, waha, mediaDir }: { pool: pg.Pool; hmacKey?: string; waha?: Waha; mediaDir?: string }) {
   const app = Fastify({ logger: false });
 
   app.get('/health', async (_req, reply) => {
@@ -44,7 +44,7 @@ export function buildServer({ pool, hmacKey, waha }: { pool: pg.Pool; hmacKey?: 
         const p = body.payload;
         if (!p || typeof p.id !== 'string' || typeof p.from !== 'string' || typeof p.to !== 'string' || typeof p.timestamp !== 'number')
           return reply.code(400).send({ ok: false });
-        await ingestMessage({ pool, waha }, { ...(p as WahaMessage), session: body.session ?? 'default' });
+        await ingestMessage({ pool, waha, mediaDir }, { ...(p as WahaMessage), session: body.session ?? 'default' });
         return { ok: true };
       });
     });

@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import type pg from 'pg';
 import type { Waha } from './waha.js';
 
@@ -10,7 +13,7 @@ export interface WahaMessage {
   source?: string;
   body?: string | null;
   hasMedia?: boolean;
-  media?: { mimetype?: string | null; filename?: string | null } | null;
+  media?: { url?: string | null; mimetype?: string | null; filename?: string | null } | null;
   replyTo?: { id?: string | null } | null;
   session: string;
 }
@@ -29,14 +32,46 @@ function tipoOf(m: WahaMessage): string {
   return 'otro';
 }
 
+/** Allowlist de chats individuales: grupos, estados, canales y listas de difusión quedan afuera. */
+export const isIndividualChat = (chat: string) => /@(c\.us|s\.whatsapp\.net|lid)$/.test(chat);
+
+// Nombre en disco: hash del id (nunca el id, que trae @ y podría traer ../) + extensión saneada.
+function mediaFileName(m: WahaMessage): string {
+  const fromName = m.media?.filename?.match(/\.([A-Za-z0-9]{1,8})$/)?.[1];
+  const fromMime = m.media?.mimetype?.split(';')[0]?.split('/')[1]?.match(/^[a-z0-9]{1,8}$/i)?.[0];
+  return `${createHash('sha256').update(m.id).digest('hex').slice(0, 40)}.${(fromName ?? fromMime ?? 'bin').toLowerCase()}`;
+}
+
+async function saveMedia(
+  { pool, waha, mediaDir }: Deps,
+  m: WahaMessage,
+  url: string,
+): Promise<void> {
+  try {
+    if (!mediaDir) throw new Error('MEDIA_DIR no configurado');
+    const path = join(mediaDir, mediaFileName(m));
+    await writeFile(path, await waha.downloadMedia(url));
+    await pool.query('UPDATE mensajes SET media_path = $2 WHERE wa_id = $1', [m.id, path]);
+  } catch (err) {
+    const reason = (err as Error).message.slice(0, 200);
+    await pool.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, reason]);
+  }
+}
+
+interface Deps {
+  pool: pg.Pool;
+  waha: Waha;
+  mediaDir?: string;
+}
+
 /** Clasifica y guarda un mensaje de WAHA; idempotente por wa_id. Reutilizable por la puesta al día (S6). */
 export async function ingestMessage(
-  { pool, waha }: { pool: pg.Pool; waha: Waha },
+  deps: Deps,
   m: WahaMessage,
 ): Promise<IngestResult> {
+  const { pool, waha } = deps;
   const chat = m.fromMe ? m.to : m.from;
-  // Allowlist de chats individuales: grupos, estados, canales y listas de difusión quedan afuera.
-  if (!/@(c\.us|s\.whatsapp\.net|lid)$/.test(chat)) return 'discarded';
+  if (!isIndividualChat(chat)) return 'discarded';
 
   const dup = await pool.query('SELECT 1 FROM mensajes WHERE wa_id = $1', [m.id]);
   if (dup.rowCount) return 'duplicate';
@@ -99,5 +134,7 @@ export async function ingestMessage(
       m.replyTo?.id ?? null, m.media?.mimetype ?? null, m.media?.filename ?? null, m.timestamp,
     ],
   );
-  return r.rowCount ? 'stored' : 'duplicate';
+  if (!r.rowCount) return 'duplicate';
+  if (m.hasMedia && m.media?.url) await saveMedia(deps, m, m.media.url);
+  return 'stored';
 }
