@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import pg from 'pg';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
 import { runMigrations } from '../src/migrate.js';
 import { buildServer } from '../src/server.js';
 import type { Waha } from '../src/waha.js';

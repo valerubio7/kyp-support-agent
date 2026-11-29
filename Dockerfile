@@ -1,18 +1,10 @@
-FROM node:26-alpine AS build
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY tsconfig.json ./
-COPY src ./src
-RUN npm run build
-
-FROM node:26-alpine
+FROM oven/bun:1.4.2-alpine
 ENV NODE_ENV=production
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY --from=build /app/dist ./dist
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+COPY src ./src
 COPY migrations ./migrations
-USER node
+USER bun
 EXPOSE 3000
-CMD ["node", "dist/index.js"]
+CMD ["bun", "src/index.ts"]

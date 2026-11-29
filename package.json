@@ -3,15 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=26"
-  },
   "scripts": {
-    "build": "tsc",
-    "start": "node dist/index.js",
-    "dev": "node --env-file=.env --watch --experimental-strip-types src/index.ts",
-    "test": "vitest run",
-    "test:docker": "docker compose -f docker-compose.test.yml up -d --wait && TEST_DATABASE_URL=postgres://test:test@127.0.0.1:54329/test vitest run; s=$?; docker compose -f docker-compose.test.yml down -v; exit $s"
+    "start": "bun src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "test:docker": "docker compose -f docker-compose.test.yml up -d --wait && TEST_DATABASE_URL=postgres://test:test@127.0.0.1:54329/test bun test; s=$?; docker compose -f docker-compose.test.yml down -v; exit $s"
   },
   "dependencies": {
     "fastify": "^5.12.8",
@@ -19,9 +16,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/bun": "^1.4.5",
     "@types/pg": "^8.23.1",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.2"
+    "typescript": "^7.0.2"
   }
 }

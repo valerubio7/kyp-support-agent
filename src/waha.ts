@@ -47,7 +47,10 @@ export function createWaha({
         const res = await fetch(mediaUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(mediaTimeoutMs) });
         if (!res.ok) throw new Error(`WAHA media respondió ${res.status}`);
         if (!res.body) throw new Error('WAHA media sin cuerpo');
-        if (Number(res.headers.get('content-length')) > mediaMaxBytes) throw tooBig();
+        if (Number(res.headers.get('content-length')) > mediaMaxBytes) {
+          await res.body.cancel(); // libera la conexión: Bun la deja abierta si no se lee ni se cancela el cuerpo
+          throw tooBig();
+        }
         let seen = 0;
         const cap = new Transform({
           transform(chunk: Buffer, _enc, cb) {

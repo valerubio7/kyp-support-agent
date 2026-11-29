@@ -4,19 +4,19 @@ Agente de atención por WhatsApp para KYP. Diseño en `docs/diseno-tecnico.md`; 
 
 ## Desarrollo
 
-Requiere Node 26 y Docker.
+Requiere Bun (>= 1.4) y Docker.
 
 ```bash
-npm install
-npm run build        # tsc → dist/
-npm run test:docker  # levanta un Postgres descartable, corre Vitest y lo baja
+bun install
+bun run typecheck    # tsc --noEmit (solo chequeo de tipos)
+bun run test:docker  # levanta un Postgres descartable, corre `bun test` y lo baja
 ```
 
 Los tests usan un Postgres real vía `TEST_DATABASE_URL` y dejan el schema vacío al empezar cada test.
-`npm run test:docker` usa `docker-compose.test.yml` (`127.0.0.1:54329`, datos en tmpfs). Para usar tu propia base:
-`TEST_DATABASE_URL=postgres://... npm test` (**borra el schema `public`**).
+`bun run test:docker` usa `docker-compose.test.yml` (`127.0.0.1:54329`, datos en tmpfs). Para usar tu propia base:
+`TEST_DATABASE_URL=postgres://... bun test` (**borra el schema `public`**).
 
-Para correr la app local: copiá `.env.example` a `.env`, descomentá las variables del final y `npm run dev`.
+Para correr la app local: copiá `.env.example` a `.env`, descomentá las variables del final y `bun run dev` (Bun carga `.env` solo).
 
 ## Variables de entorno
 
