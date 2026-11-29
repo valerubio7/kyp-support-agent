@@ -173,17 +173,18 @@ describe('lease por clienta, no por lote (S4)', () => {
     expect(seen).toEqual(['a']);
   });
 
-  it('con turnos lentos y lease corto, un segundo poller nunca toma una clienta que el primero todavía va a procesar', async () => {
+  it('con turnos lentos y un lease más corto que el lote, ninguna clienta se procesa dos veces', async () => {
     for (const id of [1, 2, 3]) await scheduleReplan(pool, id, 'customer', 0);
     const handled: number[] = [];
     const slow = async (id: number) => {
       handled.push(id);
-      await sleep(250);
+      await sleep(200);
     };
-    const opts = { leaseMs: 300, retryMs: 60_000 };
+    // Lote de 3 turnos de 200 ms = 600 ms > lease de 450 ms; cada turno sigue 250 ms por debajo del lease.
+    const opts = { leaseMs: 450, retryMs: 60_000 };
     const first = pollReplans(pool, slow, 10, opts);
     // El segundo poller entra cuando el lease del lote ya habría vencido para las últimas clientas.
-    await sleep(400);
+    await sleep(500);
     const second = pollReplans(pool, slow, 10, opts);
     await Promise.all([first, second]);
     expect(handled.sort()).toEqual([1, 2, 3]);
