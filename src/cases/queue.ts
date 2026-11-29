@@ -12,23 +12,41 @@ export async function scheduleReplan(pool: pg.Pool, customerId: number | string,
 }
 
 /**
- * Toma de forma atómica hasta `limit` filas vencidas (SKIP LOCKED: pollers simultáneos no se pisan) y llama a `handle` por cada una.
- * Un error del handler se loguea y no frena a las demás. Devuelve cuántas tomó.
- * shortcut: la fila se borra al tomarla; si el proceso muere o el handler falla, esa replanificación se pierde
- * (el próximo mensaje de la clienta la vuelve a programar); pasar a reintento con contador cuando el agente exista y falle seguido.
+ * Diseño del lease: `due_at` dice CUÁNDO toca y `claimed_until` QUIÉN la tiene tomada (hasta cuándo).
+ * Tomar = poner `claimed_until = now() + lease` (SKIP LOCKED: pollers simultáneos no toman la misma). La fila NO se borra al tomarla,
+ * así un crash o redeploy no pierde trabajo: al vencer el lease otro poller la retoma.
+ * Al terminar bien se borra solo si `due_at` sigue siendo el que se tomó: si llegó un mensaje durante el procesamiento
+ * (scheduleReplan movió `due_at`), la fila queda, se libera el lease y vuelve a correr cuando le toque.
+ * Si el handler falla, la fila se reintenta tras `retryMs` y se loguea.
+ * shortcut: un handler que falla siempre se reintenta cada `retryMs` sin tope; poner contador de intentos si el agente empieza a lanzar (runAgentTurn no lanza).
  */
-export async function pollReplans(pool: pg.Pool, handle: ReplanHandler, limit = 10): Promise<number> {
-  const { rows } = await pool.query<{ customer_id: string; reason: string }>(
-    `DELETE FROM replan_queue WHERE customer_id IN (
-       SELECT customer_id FROM replan_queue WHERE due_at <= now() ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED
-     ) RETURNING customer_id, reason`,
-    [limit],
+export async function pollReplans(
+  pool: pg.Pool,
+  handle: ReplanHandler,
+  limit = 10,
+  { leaseMs = 600_000, retryMs = 60_000 }: { leaseMs?: number; retryMs?: number } = {},
+): Promise<number> {
+  const { rows } = await pool.query<{ customer_id: string; reason: string; due_at: string }>(
+    `UPDATE replan_queue SET claimed_until = now() + $2 * interval '1 millisecond' WHERE customer_id IN (
+       SELECT customer_id FROM replan_queue
+        WHERE due_at <= now() AND (claimed_until IS NULL OR claimed_until <= now())
+        ORDER BY due_at LIMIT $1 FOR UPDATE SKIP LOCKED
+     ) RETURNING customer_id, reason, due_at::text AS due_at`, // texto: un Date de JS perdería los microsegundos y el DELETE condicional no coincidiría
+    [limit, leaseMs],
   );
   for (const r of rows) {
     try {
       await handle(Number(r.customer_id), r.reason);
+      const done = await pool.query('DELETE FROM replan_queue WHERE customer_id = $1 AND due_at = $2::timestamptz', [r.customer_id, r.due_at]);
+      if (!done.rowCount) await pool.query('UPDATE replan_queue SET claimed_until = NULL WHERE customer_id = $1', [r.customer_id]);
     } catch (err) {
-      console.error(`Replanificación fallida para la clienta ${r.customer_id} (se pierde):`, (err as Error).message);
+      console.error(`Replanificación fallida para la clienta ${r.customer_id} (se reintenta en ${retryMs} ms):`, (err as Error).message);
+      await pool
+        .query(
+          `UPDATE replan_queue SET claimed_until = NULL, due_at = GREATEST(due_at, now() + $2 * interval '1 millisecond') WHERE customer_id = $1`,
+          [r.customer_id, retryMs],
+        )
+        .catch((e) => console.error('No se pudo reprogramar el reintento:', (e as Error).message));
     }
   }
   return rows.length;

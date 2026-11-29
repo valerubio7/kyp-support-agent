@@ -68,12 +68,12 @@ describe('cliente DeepSeek (S5)', () => {
 
   it('no 2xx, respuesta sin choices, red y timeout → Error corto en español', async () => {
     const { url } = await serve({ error: 'x' }, 500);
-    const m = createDeepSeek({ apiKey: 'k', baseUrl: url });
+    const m = createDeepSeek({ apiKey: 'k', baseUrl: url, retryDelaysMs: [1, 1] });
     await expect(m.complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/500/);
     await stub!.close();
     const ok = await serve({ nope: 1 });
-    await expect(createDeepSeek({ apiKey: 'k', baseUrl: ok.url }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/respuesta/);
-    await expect(createDeepSeek({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1' }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/DeepSeek/);
+    await expect(createDeepSeek({ apiKey: 'k', baseUrl: ok.url, retryDelaysMs: [1, 1] }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/respuesta/);
+    await expect(createDeepSeek({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1', retryDelaysMs: [1, 1] }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/DeepSeek/);
     const slow = createServerSlow();
     await expect(createDeepSeek({ apiKey: 'k', baseUrl: (await slow).url, timeoutMs: 50 }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/tiempo/);
   });
@@ -87,3 +87,62 @@ async function createServerSlow() {
   stub = { url: '', hits: [], close: async () => { server.closeAllConnections(); await new Promise<void>((r) => server.close(() => r())); await prev?.close(); } };
   return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
 }
+
+// Servidor que responde en orden `script` (el último se repite) y cuenta las peticiones.
+async function sequence(script: [number, object][]) {
+  const { createServer } = await import('node:http');
+  let n = 0;
+  const server = createServer((req, res) => {
+    req.resume();
+    const [status, body] = script[Math.min(n++, script.length - 1)]!;
+    res.writeHead(status).end(JSON.stringify(body));
+  });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  stub = { url: '', hits: [], close: () => new Promise((r) => server.close(() => r())) };
+  return { url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, count: () => n };
+}
+const ok = [200, { choices: [{ message: { content: 'listo' } }] }] as [number, object];
+const ask = (url: string, retryDelaysMs = [1, 1]) => createDeepSeek({ apiKey: 'k', baseUrl: url, retryDelaysMs }).complete({ system: 's', messages: [], tools: [] });
+
+describe('reintentos ante fallas transitorias (S5)', () => {
+  it('503 y luego 200: reintenta y devuelve la respuesta', async () => {
+    const s = await sequence([[503, {}], ok]);
+    expect(await ask(s.url)).toEqual({ text: 'listo' });
+    expect(s.count()).toBe(2);
+  });
+
+  it('429 y 500 y luego 200: usa los dos reintentos', async () => {
+    const s = await sequence([[429, {}], [500, {}], ok]);
+    expect(await ask(s.url)).toEqual({ text: 'listo' });
+    expect(s.count()).toBe(3);
+  });
+
+  it('falla siempre: 1 intento + 2 reintentos y luego error con el último estado', async () => {
+    const s = await sequence([[503, {}]]);
+    await expect(ask(s.url)).rejects.toThrow(/503/);
+    expect(s.count()).toBe(3);
+  });
+
+  it('400 (u otro 4xx): no se reintenta', async () => {
+    const s = await sequence([[400, {}], ok]);
+    await expect(ask(s.url)).rejects.toThrow(/400/);
+    expect(s.count()).toBe(1);
+  });
+
+  it('error de red: se reintenta (y termina fallando con el mensaje de conexión)', async () => {
+    const t = Date.now();
+    await expect(ask('http://127.0.0.1:1', [30, 30])).rejects.toThrow(/DeepSeek/);
+    expect(Date.now() - t).toBeGreaterThanOrEqual(55);
+  });
+
+  it('timeout: un solo intento', async () => {
+    const { createServer } = await import('node:http');
+    let n = 0;
+    const server = createServer(() => void n++);
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+    stub = { url: '', hits: [], close: async () => { server.closeAllConnections(); await new Promise<void>((r) => server.close(() => r())); } };
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    await expect(createDeepSeek({ apiKey: 'k', baseUrl: url, timeoutMs: 50, retryDelaysMs: [1, 1] }).complete({ system: 's', messages: [], tools: [] })).rejects.toThrow(/tiempo/);
+    expect(n).toBe(1);
+  });
+});

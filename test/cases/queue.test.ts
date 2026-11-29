@@ -94,6 +94,53 @@ describe('agrupado (S4)', () => {
     expect(JSON.stringify(logged)).toContain('boom');
   });
 
+  describe('lease: no se pierde trabajo', () => {
+    it('crash (se toma y nunca se confirma): la fila sigue, nadie más la toma durante el lease y se atiende al vencer', async () => {
+      await scheduleReplan(pool, 1, 'customer', -1_000);
+      void pollReplans(pool, () => new Promise<void>(() => {}), 10, { leaseMs: 150 }); // el proceso "muere" con el handler colgado
+      await sleep(30);
+      expect(await queue()).toHaveLength(1);
+      const seen: number[] = [];
+      expect(await pollReplans(pool, async (id) => void seen.push(id))).toBe(0);
+      await sleep(200);
+      expect(await pollReplans(pool, async (id) => void seen.push(id))).toBe(1);
+      expect(seen).toEqual([1]);
+      expect(await queue()).toHaveLength(0);
+    });
+
+    it('handler que falla: la fila queda para reintentar tras el backoff, no se pierde', async () => {
+      await scheduleReplan(pool, 1, 'customer', -1_000);
+      const orig = console.error;
+      console.error = () => {};
+      try {
+        await pollReplans(pool, async () => { throw new Error('boom'); }, 10, { retryMs: 100 });
+      } finally {
+        console.error = orig;
+      }
+      expect(await queue()).toHaveLength(1);
+      const seen: number[] = [];
+      expect(await pollReplans(pool, async (id) => void seen.push(id))).toBe(0); // todavía en backoff
+      await sleep(130);
+      expect(await pollReplans(pool, async (id) => void seen.push(id))).toBe(1);
+      expect(seen).toEqual([1]);
+      expect(await queue()).toHaveLength(0);
+    });
+
+    it('mensaje durante el procesamiento: otro poller no la toma a la vez, y corre de nuevo después', async () => {
+      await scheduleReplan(pool, 1, 'customer', -1_000);
+      const seen: string[] = [];
+      await pollReplans(pool, async (id) => {
+        seen.push('a');
+        await scheduleReplan(pool, id, 'customer', 0); // llega un mensaje mientras se procesa (vence ya)
+        expect(await pollReplans(pool, async () => void seen.push('concurrente'))).toBe(0);
+      });
+      expect(await queue()).toHaveLength(1); // no se confirma con el due_at viejo: queda
+      expect(await pollReplans(pool, async () => void seen.push('b'))).toBe(1);
+      expect(seen).toEqual(['a', 'b']);
+      expect(await queue()).toHaveLength(0);
+    });
+  });
+
   it('startReplanPoller: atiende las vencidas solo, y stop() lo detiene', async () => {
     const seen: number[] = [];
     const stop = startReplanPoller({ pool, intervalMs: 20, handle: async (id) => void seen.push(id) });

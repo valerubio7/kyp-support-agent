@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { buildContext, MAX_IMAGES } from '../../src/agent/context.js';
+import { buildContext, MAX_IMAGE_BYTES, MAX_IMAGES, MAX_MESSAGES } from '../../src/agent/context.js';
 import type { Part } from '../../src/agent/port.js';
 import { getOrOpenCase, savePlan } from '../../src/cases/repo.js';
 import { runMigrations } from '../../src/platform/migrate.js';
@@ -118,6 +118,48 @@ describe('contexto del turno (S5)', () => {
     expect(images).toBe(3);
     expect(open).toBe(false);
     expect(wantsInside).toBe(true);
+  });
+
+  it('hilo largo: solo los MAX_MESSAGES más recientes y se avisa cuántos anteriores se omitieron', async () => {
+    for (let i = 1; i <= MAX_MESSAGES + 5; i++) await addMessage(pool, 1, { body: `mensaje-${i}-fin` });
+    const { txt } = await userParts();
+    expect(txt).toContain('se omitieron 5 mensajes anteriores');
+    expect(txt).not.toContain('mensaje-5-fin');
+    expect(txt).toContain('mensaje-6-fin');
+    expect(txt).toContain(`mensaje-${MAX_MESSAGES + 5}-fin`);
+    expect((txt.match(/mensaje-\d+-fin/g) ?? []).length).toBe(MAX_MESSAGES);
+  });
+
+  it('hilo que entra: no avisa de omitidos', async () => {
+    await addMessage(pool, 1, { body: 'hola' });
+    expect((await userParts()).txt).not.toContain('se omitieron');
+  });
+
+  it('imagen más grande que MAX_IMAGE_BYTES: no se manda y el cerco dice "imagen omitida por tamaño"', async () => {
+    const big = join(dir, 'big.jpg');
+    await writeFile(big, 'x');
+    await truncate(big, MAX_IMAGE_BYTES + 1);
+    const ok = join(dir, 'ok.jpg');
+    await writeFile(ok, 'chica');
+    await addMessage(pool, 1, { kind: 'image', body: 'grande', media_path: big, media_mimetype: 'image/jpeg' });
+    await addMessage(pool, 1, { kind: 'image', body: 'chica', media_path: ok, media_mimetype: 'image/jpeg' });
+    const { c, parts, txt } = await userParts();
+    const images = parts.filter((p) => p.type === 'image') as Extract<Part, { type: 'image' }>[];
+    expect(images).toHaveLength(1);
+    expect(Buffer.from(images[0]!.base64, 'base64').toString()).toBe('chica');
+    const nonce = /BEGIN_DATOS_(\w+)/.exec(c.system)![1]!;
+    const at = txt.indexOf('imagen omitida por tamaño');
+    expect(at).toBeGreaterThan(-1);
+    expect(txt.lastIndexOf(`BEGIN_DATOS_${nonce}`, at)).toBeGreaterThan(txt.lastIndexOf(`END_DATOS_${nonce}`, at));
+  });
+
+  it('el estado del agente de PampaServers va dentro del cerco de datos', async () => {
+    const { c, txt } = await userParts();
+    const nonce = /BEGIN_DATOS_(\w+)/.exec(c.system)![1]!;
+    const at = txt.indexOf('"status":"automatic"');
+    expect(at).toBeGreaterThan(-1);
+    expect(txt.lastIndexOf(`BEGIN_DATOS_${nonce}`, at)).toBeGreaterThan(txt.lastIndexOf(`END_DATOS_${nonce}`, at));
+    expect(txt.indexOf(`END_DATOS_${nonce}`, at)).toBeGreaterThan(at);
   });
 
   it('imagen cuyo archivo no existe: se avisa en el texto y el contexto se arma igual', async () => {

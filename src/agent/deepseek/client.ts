@@ -32,29 +32,41 @@ function parseArgs(raw: unknown): unknown {
   }
 }
 
-export function createDeepSeek(opts: { apiKey: string; model?: string; baseUrl?: string; timeoutMs?: number }): ChatModel {
-  const { apiKey, model = DEFAULT_MODEL, baseUrl = 'https://api.deepseek.com', timeoutMs = 120_000 } = opts;
+export function createDeepSeek(opts: { apiKey: string; model?: string; baseUrl?: string; timeoutMs?: number; retryDelaysMs?: number[] }): ChatModel {
+  const { apiKey, model = DEFAULT_MODEL, baseUrl = 'https://api.deepseek.com', timeoutMs = 120_000, retryDelaysMs = [1_000, 3_000] } = opts;
   return {
     async complete({ system, messages, tools }): Promise<ModelReply> {
-      let res: Response;
-      try {
-        res = await fetch(`${baseUrl}/chat/completions`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
-          // Sin modo "thinking": en ese modo las herramientas exigen reenviar reasoning_content.
-          body: JSON.stringify({
-            model,
-            stream: false,
-            thinking: { type: 'disabled' },
-            messages: [{ role: 'system', content: system }, ...messages.map(toWire)],
-            ...(tools.length && { tools: tools.map(toWireTool) }),
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch (err) {
-        throw new Error((err as Error).name === 'TimeoutError' ? 'DeepSeek: se agotó el tiempo' : 'DeepSeek: no se pudo conectar');
+      const body = JSON.stringify({
+        model,
+        stream: false,
+        // Sin modo "thinking": en ese modo las herramientas exigen reenviar reasoning_content.
+        thinking: { type: 'disabled' },
+        messages: [{ role: 'system', content: system }, ...messages.map(toWire)],
+        ...(tools.length && { tools: tools.map(toWireTool) }),
+      });
+      // Reintenta solo lo transitorio: 429, 5xx y errores de red. Un timeout cuenta como un solo intento (no se reintenta).
+      let res: Response | undefined;
+      for (let attempt = 0; ; attempt++) {
+        let retryable: boolean;
+        let error: Error;
+        try {
+          res = await fetch(`${baseUrl}/chat/completions`, {
+            method: 'POST',
+            headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+            body,
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          if (res.ok) break;
+          retryable = res.status === 429 || res.status >= 500;
+          error = new Error(`DeepSeek respondió ${res.status}`);
+        } catch (err) {
+          const timeout = (err as Error).name === 'TimeoutError';
+          retryable = !timeout;
+          error = new Error(timeout ? 'DeepSeek: se agotó el tiempo' : 'DeepSeek: no se pudo conectar');
+        }
+        if (!retryable || attempt >= retryDelaysMs.length) throw error;
+        await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
       }
-      if (!res.ok) throw new Error(`DeepSeek respondió ${res.status}`);
       const msg = ((await res.json().catch(() => null)) as { choices?: { message?: { content?: unknown; tool_calls?: any[] } }[] } | null)?.choices?.[0]?.message;
       if (!msg) throw new Error('DeepSeek: respuesta sin mensaje');
       if (msg.tool_calls?.length)
