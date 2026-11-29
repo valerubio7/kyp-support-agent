@@ -13,6 +13,7 @@ let pool: pg.Pool;
 let stub: Stub;
 let dir: string;
 let failChats = false;
+const chatQueries: URLSearchParams[] = [];
 const BROKEN = '549999@c.us';
 const BYTES = Buffer.from('img');
 const m = (id: string, over: Record<string, unknown> = {}) => ({
@@ -52,7 +53,10 @@ beforeEach(async () => {
     const u = new URL(req.url!, 'http://x');
     if (u.pathname === '/media') return [200, BYTES];
     if (failChats) return [500, 'boom'];
-    if (u.pathname === '/api/sess/chats') return [200, chats];
+    if (u.pathname === '/api/sess/chats') {
+      chatQueries.push(u.searchParams);
+      return [200, chats];
+    }
     const mm = u.pathname.match(/^\/api\/sess\/chats\/([^/]+)\/messages$/);
     if (mm && decodeURIComponent(mm[1]!) === BROKEN) return [500, 'boom'];
     if (mm) return [200, messages[decodeURIComponent(mm[1]!)] ?? []];
@@ -191,5 +195,15 @@ describe('puesta al día liviana (S7)', () => {
     expect(msgUrls()[0]).toContain(`filter.timestamp.gte=${T - 60}&`);
     const row = (await pool.query("SELECT media_path FROM messages WHERE whatsapp_id = 'false_5493434802909@c.us_C'")).rows[0];
     expect(row.media_path).toBeTruthy();
+  });
+});
+
+describe('puesta al día — pedido de chats a WAHA (S6)', () => {
+  it('ordena por un campo que WAHA acepta (conversationTimestamp, más reciente primero)', async () => {
+    chatQueries.length = 0;
+    await run();
+    expect(chatQueries).toHaveLength(1);
+    expect(chatQueries[0]!.get('sortBy')).toBe('conversationTimestamp');
+    expect(chatQueries[0]!.get('sortOrder')).toBe('desc');
   });
 });

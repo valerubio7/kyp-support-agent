@@ -75,7 +75,7 @@ export function createWaha({
 
     async listRecentChats(limit) {
       const chats = await getJson<{ id: unknown }[]>(
-        `/api/${encodeURIComponent(session)}/chats?limit=${limit}&sortBy=messageTimestamp&sortOrder=desc`,
+        `/api/${encodeURIComponent(session)}/chats?limit=${limit}&sortBy=conversationTimestamp&sortOrder=desc`,
         'chats',
       );
       return chats.flatMap((c) => (typeof c?.id === 'string' ? [{ id: c.id, ...classifyChat(c.id) }] : []));
