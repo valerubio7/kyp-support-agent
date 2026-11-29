@@ -78,7 +78,13 @@ export function createWaha({
         `/api/${encodeURIComponent(session)}/chats?limit=${limit}&sortBy=conversationTimestamp&sortOrder=desc`,
         'chats',
       );
-      return chats.flatMap((c) => (typeof c?.id === 'string' ? [{ id: c.id, ...classifyChat(c.id) }] : []));
+      // WEBJS devuelve el id del chat como objeto { server, user, _serialized }; otros motores, como texto.
+      const idOf = (id: unknown) =>
+        typeof id === 'string' ? id : typeof (id as { _serialized?: unknown })?._serialized === 'string' ? (id as { _serialized: string })._serialized : null;
+      return chats.flatMap((c) => {
+        const id = idOf(c?.id);
+        return id ? [{ id, ...classifyChat(id) }] : [];
+      });
     },
 
     // filter.timestamp.gte (segundos unix): confirmado en la doc de WAHA (how-to/chats).

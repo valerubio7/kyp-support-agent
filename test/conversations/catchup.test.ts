@@ -207,3 +207,16 @@ describe('puesta al día — pedido de chats a WAHA (S6)', () => {
     expect(chatQueries[0]!.get('sortOrder')).toBe('desc');
   });
 });
+
+describe('puesta al día — ids de chat como objeto (motor WEBJS) (S6)', () => {
+  it('usa id._serialized cuando WAHA devuelve el id del chat como objeto', async () => {
+    const original = chats.splice(0, chats.length);
+    chats.push({ id: { server: 'c.us', user: '5493434802909', _serialized: '5493434802909@c.us' } } as never);
+    try {
+      await run();
+      expect(await count()).toBe(3);
+    } finally {
+      chats.splice(0, chats.length, ...original);
+    }
+  });
+});

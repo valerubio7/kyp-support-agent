@@ -23,6 +23,8 @@ export const chatOf = (m: WahaMessage) => (m.fromMe ? m.to : m.from);
 
 /** Sin llamadas a WAHA: de un @lid solo se conoce el lid. */
 export function classifyChat(id: string): ChatInfo {
+  // 0@c.us es la cuenta del sistema de WhatsApp (avisos), no una persona.
+  if (id === '0@c.us') return { kind: 'other', contact: { phone: null, lid: null } };
   if (/@(c\.us|s\.whatsapp\.net)$/.test(id)) return { kind: 'direct', contact: { phone: phoneOf(id), lid: null } };
   if (id.endsWith('@lid')) return { kind: 'direct', contact: { phone: null, lid: id } };
   return { kind: id.endsWith('@g.us') ? 'group' : 'other', contact: { phone: null, lid: null } };

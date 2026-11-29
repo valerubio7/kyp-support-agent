@@ -115,6 +115,13 @@ describe('POST /webhooks/waha — clasificación (S4)', () => {
     expect(await count('customers')).toBe(0);
   });
 
+  it('chat del sistema de WhatsApp (0@c.us) → 200, descartado, sin cliente', async () => {
+    const res = await post(envelope(msg({ id: 'sys1', from: '0@c.us' })));
+    expect(res.statusCode).toBe(200);
+    expect(await count('messages')).toBe(0);
+    expect(await count('customers')).toBe(0);
+  });
+
   it('status@broadcast → 200, descartado', async () => {
     const res = await post(envelope(msg({ from: 'status@broadcast' })));
     expect(res.statusCode).toBe(200);
