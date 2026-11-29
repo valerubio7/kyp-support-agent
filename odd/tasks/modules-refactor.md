@@ -32,7 +32,7 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
 | ID | Specs | Ruta | Commit |
 | --- | --- | --- | --- |
 | T1 | S1, S2, S4 | worker | `17a2d62` |
-| T2 | S3, S4 | worker (continuación) | |
+| T2 | S3, S4 | worker (continuación) | `34b0fce` |
 
 ## Log
 
@@ -43,3 +43,4 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
   - el `@lid` se resuelve antes de detectar el duplicado, así que un duplicado de un chat `@lid` con la API de lids caída da 500 y WAHA reintenta;
   - un payload con `media` pero `hasMedia:false` ya no guarda el mimetype.
   Las dos son raras e inocuas.
+- **L5** T2 en `34b0fce`: esquema e identificadores en inglés; typecheck OK; 77/77 en dos corridas del padre. Las aserciones cambiaron solo por los renombres; el orden de la lista de tablas en `migrate.test.ts` cambió porque es alfabético. Quedan en español los logs, los textos de `media_error`, algunos comentarios y algunos títulos de tests. El worker vio fallar una vez "dos entregas simultáneas" (S7); pasa en las re-corridas y también en el commit base. Queda anotado como posible test inestable por timing.
