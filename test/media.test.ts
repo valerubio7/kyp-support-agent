@@ -357,3 +357,25 @@ describe('downloadMedia — timeout a mitad del cuerpo, determinista (S7, S8)', 
     }
   });
 });
+
+describe('downloadMedia — respuesta comprimida (S7, S8)', () => {
+  it('gzip con content-length comprimido → descarga completa y válida', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const body = Buffer.alloc(50_000, 'a');
+    const gz = gzipSync(body);
+    const srv = createServer((_q, r) => {
+      r.writeHead(200, { 'content-type': 'image/jpeg', 'content-encoding': 'gzip', 'content-length': gz.length });
+      r.end(gz);
+    }).listen(0);
+    await new Promise((ok) => srv.once('listening', ok));
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const d = await mkdtemp(join(tmpdir(), 'kyp-gzip-'));
+    try {
+      await createWaha({ url, apiKey: 'k' }).downloadMedia(`${url}/f`, join(d, 'out.bin'));
+      expect(await readFile(join(d, 'out.bin'))).toEqual(body);
+    } finally {
+      srv.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});

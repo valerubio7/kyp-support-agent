@@ -63,7 +63,10 @@ export function createWaha({
         await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), cap, createWriteStream(dest));
         // Bun termina el stream "limpio" cuando el timeout aborta a mitad del cuerpo: sin esto el parcial quedaría como éxito.
         if (signal.aborted) throw signal.reason;
-        if (expected !== undefined && seen !== expected) throw new Error(`media incompleta (${seen} de ${expected} bytes)`);
+        // Con content-encoding (gzip, etc.) el content-length es del cuerpo comprimido y `seen` cuenta lo descomprimido: no se comparan.
+        const encoded = (res.headers.get('content-encoding') ?? 'identity') !== 'identity';
+        if (!encoded && expected !== undefined && seen !== expected)
+          throw new Error(`media incompleta (${seen} de ${expected} bytes)`);
       } catch (err) {
         await rm(dest, { force: true });
         if ((err as Error).name === 'TimeoutError') throw new Error(`descarga de media excedió el tiempo (${mediaTimeoutMs} ms)`);
