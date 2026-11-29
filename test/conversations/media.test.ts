@@ -169,7 +169,7 @@ describe('media (S5)', () => {
     expect(wahaStub.hits).toHaveLength(0);
     const [row] = await rows();
     expect(row.media_path).toBeNull();
-    expect(row.media_error).toBe('WAHA no entregó la URL de la media');
+    expect(row.media_error).toBe('no llegó la URL de la media');
   });
 
   it('sin URL primero y con URL después (reintento o puesta al día) → se descarga', async () => {

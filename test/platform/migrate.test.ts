@@ -42,7 +42,7 @@ describe('migraciones (S2)', () => {
     expect(await columns('messages')).toEqual(
       expect.arrayContaining([
         'whatsapp_id', 'customer_id', 'direction', 'origin', 'kind', 'body', 'transcript',
-        'media_ref', 'quoted_whatsapp_id', 'team_contact_id', 'media_mimetype', 'media_filename',
+        'quoted_whatsapp_id', 'team_contact_id', 'media_mimetype', 'media_filename',
         'media_path', 'media_error',
       ]),
     );

@@ -1,21 +1,33 @@
 import type pg from 'pg';
 import type { InboundMessage } from '../messaging/port.js';
-import { NO_MEDIA_URL, saveMedia, type MediaDeps } from './media.js';
+import type { ConversationDeps } from './deps.js';
+import { MEDIA_URL_MISSING, saveMedia } from './media.js';
 
 export type IngestResult = 'stored' | 'duplicate' | 'discarded';
 
 function kindOf(m: InboundMessage): string {
   if (!m.media) return 'text';
   const mt = m.media.mimetype;
-  if (!mt) return 'other';
+  if (!mt) return m.media.announced ? 'other' : 'text';
   if (mt.startsWith('image/')) return 'image';
   if (mt.startsWith('audio/')) return 'audio';
   if (mt.startsWith('application/')) return 'document';
   return 'other';
 }
 
+function originOf(sender: InboundMessage['sender'], fromTeamContact: boolean): string {
+  switch (sender) {
+    case 'contact':
+      return fromTeamContact ? 'team' : 'customer';
+    case 'api':
+      return 'panel';
+    case 'own_phone':
+      return 'phone';
+  }
+}
+
 /** Clasifica y guarda un mensaje neutral recibido; idempotente por whatsapp_id. Reutilizable por la puesta al día (S6). */
-export async function ingestMessage(deps: MediaDeps, m: InboundMessage): Promise<IngestResult> {
+export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): Promise<IngestResult> {
   const { pool } = deps;
   if (m.chatKind !== 'direct') return 'discarded';
 
@@ -23,7 +35,7 @@ export async function ingestMessage(deps: MediaDeps, m: InboundMessage): Promise
   if (dup.rowCount) {
     const { media_path, media_error } = dup.rows[0];
     // Media pendiente (nunca bajada ni fallida): reintento por entrega repetida o puesta al día.
-    if (m.media?.ref && media_path === null && (media_error === null || media_error === NO_MEDIA_URL))
+    if (m.media?.ref && media_path === null && (media_error === null || media_error === MEDIA_URL_MISSING))
       await saveMedia(deps, m, m.media.ref);
     return 'duplicate';
   }
@@ -68,7 +80,7 @@ export async function ingestMessage(deps: MediaDeps, m: InboundMessage): Promise
   }
 
   const outbound = m.sender !== 'contact';
-  const origin = !outbound ? (teamContactId ? 'team' : 'customer') : m.sender === 'api' ? 'panel' : 'phone';
+  const origin = originOf(m.sender, !!teamContactId);
   const r = await pool.query(
     `INSERT INTO messages (whatsapp_id, customer_id, team_contact_id, direction, origin, kind, body, quoted_whatsapp_id,
                            media_mimetype, media_filename, sent_at)
@@ -81,6 +93,6 @@ export async function ingestMessage(deps: MediaDeps, m: InboundMessage): Promise
   );
   if (!r.rowCount) return 'duplicate';
   if (m.media?.ref) await saveMedia(deps, m, m.media.ref);
-  else if (m.media) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, NO_MEDIA_URL]);
+  else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
   return 'stored';
 }

@@ -57,7 +57,7 @@ Como un servidor de casa se puede cortar (luz, internet), al arrancar la app **s
 | Tabla | Campos clave | Notas |
 | --- | --- | --- |
 | `customers` | `phone` (único), `whatsapp_lid` (único), `backoffice_id`, `name` | Se vincula a la ficha del sistema de gestión (`backoffice_id`); el `whatsapp_lid` es el id interno de WhatsApp si existe. |
-| `messages` | `whatsapp_id` (único), `customer_id`, `team_contact_id`, `direction` (`inbound`·`outbound`), `origin` (`customer`·`team`·`panel`·`phone`·`agent`), `kind` (`text`·`image`·`audio`·`document`·`other`), `body`, `transcript`, `media_ref`, `quoted_whatsapp_id`, `sent_at` | El `whatsapp_id` único hace que los reintentos del webhook sean inofensivos. |
+| `messages` | `whatsapp_id` (único), `customer_id`, `team_contact_id`, `direction` (`inbound`·`outbound`), `origin` (`customer`·`team`·`panel`·`phone`·`agent`), `kind` (`text`·`image`·`audio`·`document`·`other`), `body`, `transcript`, `quoted_whatsapp_id`, `sent_at` | El `whatsapp_id` único hace que los reintentos del webhook sean inofensivos. |
 | `casos` | `customer_id`, `estado`, `plan_vigente`, `motivo_pendiente` | Índice único parcial: un solo caso no resuelto por clienta. Nunca se borra. |
 | `planes` | `caso_id`, `version`, `quiere_ahora`, `disparado_por` | Inmutables: cada replanificación crea una versión nueva. |
 | `pasos` | `plan_id`, `orden`, `tipo`, `accion`, `payload`, `condicion`, `estado`, `heredado_de` | Los pasos ya ejecutados se heredan a la versión nueva sin cambios. |
@@ -90,7 +90,7 @@ Como un servidor de casa se puede cortar (luz, internet), al arrancar la app **s
    - Chat de grupo (`@g.us`) → se descarta sin guardarse. El agente no usa grupos.
    - Chat individual de una persona de `team_contacts` → si tiene una pregunta abierta, es la respuesta (por cita o la más antigua). Nunca abre un caso de clienta.
    - Cualquier otro chat individual → se agrega al hilo de esa clienta.
-   - Mensaje propio (`fromMe`) que no salió del panel → origen `celular`. Se agrega al hilo y marca el plan como desactualizado. Esto resuelve la pregunta abierta de los mensajes enviados por fuera del panel.
+   - Mensaje propio (`fromMe`) que no salió del panel → origen `phone`. Se agrega al hilo y marca el plan como desactualizado. Esto resuelve la pregunta abierta de los mensajes enviados por fuera del panel.
 3. **Agrupado (regla 4).** Se programa `replanificar(clienta)` a 90 s **[decidir]**. Cada mensaje nuevo reinicia el temporizador (un solo trabajo por clienta).
 4. **Turno del agente.** El contexto incluye el hilo completo (resumido si no entra), el plan vigente con los pasos ejecutados, las reglas activas, la personalidad y la ficha. El agente hace las consultas que quiera y devuelve `{ quiere_ahora, pasos[], preguntas[] }`, que se valida con Zod.
    - Si la salida es inválida, se reintenta una vez. Si vuelve a fallar, el caso pasa a Necesita respuesta y se muestra el error.
@@ -149,7 +149,7 @@ El diseño visual detallado se hace después de cerrar este modelo.
 | Fase | Entrega | Riesgo que despeja |
 | --- | --- | --- |
 | F0 Investigación | Mapa de la API de PampaServers; prueba de DeepSeek con comprobantes reales; servicio de transcripción elegido. | Si el producto es viable tal como está definido. |
-| F1 Sombra | WAHA entra, hilos, el agente propone y el panel muestra. No se ejecuta nada; el equipo sigue respondiendo desde el celular y eso queda registrado como origen `celular`. Evaluaciones corriendo. | Calidad real de las propuestas, sin riesgo. |
+| F1 Sombra | WAHA entra, hilos, el agente propone y el panel muestra. No se ejecuta nada; el equipo sigue respondiendo desde el celular y eso queda registrado como origen `phone`. Evaluaciones corriendo. | Calidad real de las propuestas, sin riesgo. |
 | F2 Aprobación | Ejecutor, idempotencia, Pendiente, historial, envío desde el panel. | Ejecución confiable. |
 | F3 Equipo | Preguntas al panel y a personas del equipo, seguimiento, reglas aprendidas. | Dudas y esperas. |
 | F4 Automático | Por tipo de paso, habilitado solo cuando `aprobaciones` muestre un porcentaje alto sin ediciones. | Autonomía medida. |

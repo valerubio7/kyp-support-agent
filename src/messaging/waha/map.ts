@@ -1,4 +1,4 @@
-import type { ChatKind, ContactIdentity, InboundMessage } from '../port.js';
+import type { ChatInfo, InboundMessage } from '../port.js';
 
 export interface WahaMessage {
   id: string;
@@ -13,12 +13,8 @@ export interface WahaMessage {
   replyTo?: { id?: string | null } | null;
 }
 
-export type ResolveLid = (session: string, lid: string) => Promise<{ lid: string; pn: string | null }>;
-
-export interface WahaChat {
-  kind: ChatKind;
-  contact: ContactIdentity;
-}
+/** Ya atado a la sesión configurada: una sola fuente de sesión. */
+export type ResolveLid = (lid: string) => Promise<{ lid: string; pn: string | null }>;
 
 // Teléfono = dígitos del id sin sufijo (5493434802909@c.us → 5493434802909).
 const phoneOf = (id: string) => id.split('@')[0]!.replace(/\D/g, '');
@@ -26,21 +22,21 @@ const phoneOf = (id: string) => id.split('@')[0]!.replace(/\D/g, '');
 export const chatOf = (m: WahaMessage) => (m.fromMe ? m.to : m.from);
 
 /** Sin llamadas a WAHA: de un @lid solo se conoce el lid. */
-export function classifyChat(id: string): WahaChat {
+export function classifyChat(id: string): ChatInfo {
   if (/@(c\.us|s\.whatsapp\.net)$/.test(id)) return { kind: 'direct', contact: { phone: phoneOf(id), lid: null } };
   if (id.endsWith('@lid')) return { kind: 'direct', contact: { phone: null, lid: id } };
   return { kind: id.endsWith('@g.us') ? 'group' : 'other', contact: { phone: null, lid: null } };
 }
 
 /** Como classifyChat, pero resuelve el teléfono de un @lid; si WAHA falla, lanza. */
-export async function resolveChat(id: string, session: string, resolveLid: ResolveLid): Promise<WahaChat> {
+export async function resolveChat(id: string, resolveLid: ResolveLid): Promise<ChatInfo> {
   const chat = classifyChat(id);
   if (!chat.contact.lid) return chat;
-  const pn = (await resolveLid(session, chat.contact.lid)).pn;
+  const pn = (await resolveLid(chat.contact.lid)).pn;
   return { kind: chat.kind, contact: { phone: pn ? phoneOf(pn) : null, lid: chat.contact.lid } };
 }
 
-export function toInbound(m: WahaMessage, chat: WahaChat): InboundMessage {
+export function toInbound(m: WahaMessage, chat: ChatInfo): InboundMessage {
   return {
     id: m.id,
     chatKind: chat.kind,
@@ -49,8 +45,15 @@ export function toInbound(m: WahaMessage, chat: WahaChat): InboundMessage {
     text: m.body ?? null,
     quotedId: m.replyTo?.id ?? null,
     sentAt: new Date(m.timestamp * 1000),
-    media: m.hasMedia
-      ? { mimetype: m.media?.mimetype ?? null, filename: m.media?.filename ?? null, ref: m.media?.url || null }
-      : null,
+    // Los metadatos se guardan aunque no haya hasMedia; solo se ofrece una ref descargable si hay hasMedia y url.
+    media:
+      m.hasMedia || m.media?.mimetype || m.media?.filename
+        ? {
+            mimetype: m.media?.mimetype ?? null,
+            filename: m.media?.filename ?? null,
+            ref: m.hasMedia ? m.media?.url || null : null,
+            announced: !!m.hasMedia,
+          }
+        : null,
   };
 }

@@ -19,15 +19,18 @@ export interface InboundMessage {
   text: string | null;
   quotedId: string | null;
   sentAt: Date;
-  /** Presente si el mensaje trae media; `ref` es opaca (null si el proveedor no la entregó). */
-  media: { mimetype: string | null; filename: string | null; ref: string | null } | null;
+  /** Presente si el mensaje trae metadatos de media. `announced`: el proveedor dice que hay un archivo; `ref` es opaca y es null si no la entregó (o si no hay archivo). */
+  media: { mimetype: string | null; filename: string | null; ref: string | null; announced: boolean } | null;
 }
 
-export interface ChatSummary {
-  /** Opaco: solo sirve para volver a pedírselo al puerto. */
-  id: string;
+export interface ChatInfo {
   kind: ChatKind;
   contact: ContactIdentity;
+}
+
+export interface ChatSummary extends ChatInfo {
+  /** Opaco: solo sirve para volver a pedírselo al puerto. */
+  id: string;
 }
 
 export interface MessagingPort {

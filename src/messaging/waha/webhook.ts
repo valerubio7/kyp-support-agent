@@ -21,6 +21,7 @@ export function wahaWebhook({
   resolveLid: ResolveLid;
   onMessage: (msg: InboundMessage) => Promise<unknown>;
 }): RoutePlugin {
+  if (!hmacKey) throw new Error('wahaWebhook: hmacKey vacío');
   return async (scope) => {
     // Plugin encapsulado: el parser de cuerpo crudo solo vale para esta ruta.
     // Solo application/json y sin los parsers heredados (text/plain llegaría ya decodificado) → el resto da 415.
@@ -29,7 +30,7 @@ export function wahaWebhook({
     scope.post('/webhooks/waha', async (req, reply) => {
       const raw = req.body as Buffer;
       if (!hmacValid(raw, hmacKey, req.headers['x-webhook-hmac'])) return reply.code(401).send({ ok: false });
-      let body: { event?: string; session?: string; payload?: WahaMessage };
+      let body: { event?: string; payload?: WahaMessage };
       try {
         body = JSON.parse(raw.toString('utf8'));
       } catch {
@@ -41,7 +42,7 @@ export function wahaWebhook({
       if (!p || typeof p.id !== 'string' || typeof p.from !== 'string' || typeof p.to !== 'string' || typeof p.timestamp !== 'number')
         return reply.code(400).send({ ok: false });
       // Si resolveLid falla se propaga (500): WAHA reintenta.
-      const chat = await resolveChat(chatOf(p), body.session ?? 'default', resolveLid);
+      const chat = await resolveChat(chatOf(p), resolveLid);
       await onMessage(toInbound(p, chat));
       return { ok: true };
     });

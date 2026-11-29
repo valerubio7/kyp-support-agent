@@ -25,7 +25,6 @@ CREATE TABLE messages (
   kind                text NOT NULL CHECK (kind IN ('text', 'image', 'audio', 'document', 'other')),
   body                text,
   transcript          text,
-  media_ref           text,
   quoted_whatsapp_id  text,
   media_mimetype      text,
   media_filename      text,

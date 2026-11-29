@@ -16,8 +16,8 @@ let pool: pg.Pool;
 let lids: Record<string, string | null> = {};
 const lidCalls: string[][] = [];
 let lidFails = false;
-const resolveLid = async (session: string, lid: string) => {
-  lidCalls.push([session, lid]);
+const resolveLid = async (lid: string) => {
+  lidCalls.push([lid]);
   if (lidFails) throw new Error('WAHA no responde');
   return { lid, pn: lids[lid] ?? null };
 };
@@ -143,12 +143,12 @@ describe('POST /webhooks/waha — clasificación (S4)', () => {
     expect(await count('messages')).toBe(2);
   });
 
-  it('@lid resuelto a teléfono → customer con phone y whatsapp_lid; usa session del webhook', async () => {
+  it('@lid resuelto a teléfono → customer con phone y whatsapp_lid; resuelve con el lid', async () => {
     lids['111@lid'] = '5493434802909@c.us';
     await post(envelope(msg({ from: '111@lid' })));
     const [c] = (await pool.query('SELECT * FROM customers')).rows;
     expect(c).toMatchObject({ phone: '5493434802909', whatsapp_lid: '111@lid' });
-    expect(lidCalls).toEqual([['default', '111@lid']]);
+    expect(lidCalls).toEqual([['111@lid']]);
   });
 
   it('@lid cuyo teléfono ya tiene customer → la reutiliza y setea whatsapp_lid', async () => {
@@ -212,6 +212,32 @@ describe('POST /webhooks/waha — clasificación (S4)', () => {
       const r = (await pool.query('SELECT kind, media_mimetype, media_filename FROM messages WHERE whatsapp_id = $1', [`t${i}`])).rows[0];
       expect(r).toEqual({ kind, media_mimetype: mimetype ?? null, media_filename: mimetype ? 'f.bin' : null });
     }
+  });
+
+  it('mimetype sin hasMedia → kind y media_mimetype guardados, sin descarga ni media_error', async () => {
+    const downloads: string[] = [];
+    const app = buildServer({
+      pool,
+      routes: [
+        wahaWebhook({
+          hmacKey: KEY,
+          resolveLid,
+          onMessage: (m) => ingestMessage({ pool, messaging: { downloadMedia: async (ref) => void downloads.push(ref) } }, m),
+        }),
+      ],
+    });
+    const raw = envelope(msg({ id: 'nm1', hasMedia: false, media: { mimetype: 'image/jpeg', filename: 'f.jpg', url: 'http://x/f' } }));
+    const res = await app.inject({
+      method: 'POST', url: '/webhooks/waha',
+      headers: { 'content-type': 'application/json', 'x-webhook-hmac': sign(raw) }, payload: raw,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(downloads).toEqual([]);
+    expect(await messages()).toMatchObject([{ kind: 'image', media_mimetype: 'image/jpeg', media_filename: 'f.jpg', media_path: null, media_error: null }]);
+  });
+
+  it('hmacKey vacío → wahaWebhook lanza al construirse', () => {
+    expect(() => wahaWebhook({ hmacKey: '', resolveLid, onMessage: async () => {} })).toThrow();
   });
 
   it('quoted_whatsapp_id sale de replyTo.id', async () => {

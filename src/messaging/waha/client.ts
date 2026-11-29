@@ -32,8 +32,8 @@ export function createWaha({
     if (!res.ok) throw new Error(`WAHA ${label} respondió ${res.status}`);
     return (await res.json()) as T;
   };
-  const resolveLid: ResolveLid = (sess, lid) =>
-    getJson(`/api/${encodeURIComponent(sess)}/lids/${encodeURIComponent(lid)}`, 'lids');
+  const resolveLid: ResolveLid = (lid) =>
+    getJson(`/api/${encodeURIComponent(session)}/lids/${encodeURIComponent(lid)}`, 'lids');
   return {
     resolveLid,
 
@@ -88,9 +88,9 @@ export function createWaha({
         `/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages?limit=${limit}${sinceTs === undefined ? '' : `&filter.timestamp.gte=${sinceTs}`}&downloadMedia=true`,
         'messages',
       );
-      // Un solo lookup de @lid por chat, y ninguno si no hay mensajes.
-      const chat = msgs.length ? await resolveChat(chatId, session, resolveLid) : undefined;
-      return msgs.map((m) => toInbound(m, chat!));
+      if (!msgs.length) return []; // sin mensajes no hace falta resolver el lid
+      const chat = await resolveChat(chatId, resolveLid); // un solo lookup por chat
+      return msgs.map((m) => toInbound(m, chat));
     },
   };
 }
