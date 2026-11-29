@@ -31,7 +31,7 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
 
 | ID | Specs | Ruta | Commit |
 | --- | --- | --- | --- |
-| T1 | S1, S2, S4 | worker | |
+| T1 | S1, S2, S4 | worker | `17a2d62` |
 | T2 | S3, S4 | worker (continuación) | |
 
 ## Log
@@ -39,3 +39,7 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
 - **L1** (pedido original): "bueno hace ese refactor, pero en ingles los nombres, panel podria ser web, los demas nose q nombres". Responde a la propuesta: "Antes de arrancar el agente, conviene separar por módulos tal como dice el diseño (`mensajeria/` como puerto neutral con WAHA como una implementación, `gestion/` para PampaServers, `casos/`, `agente/`, `panel/`)".
 - **L2** Alcance elegido: "Todo el código y la base (Recomendado)": carpetas, archivos, funciones, tipos, tablas y columnas; docs y mensajes de log en español.
 - **L3** Nombres elegidos por el padre: `messaging`, `conversations`, `platform`; a futuro `backoffice` (PampaServers), `cases`, `agent`, `web`.
+- **L4** T1 en `17a2d62`: typecheck OK; 77/77 sin cambios de aserciones (solo cambió el armado de los tests: `buildServer({ pool, routes })` y `createWaha({ session })`); el grep de S2 sobre `src/conversations` da vacío. Dos diferencias aceptadas:
+  - el `@lid` se resuelve antes de detectar el duplicado, así que un duplicado de un chat `@lid` con la API de lids caída da 500 y WAHA reintenta;
+  - un payload con `media` pero `hasMedia:false` ya no guarda el mimetype.
+  Las dos son raras e inocuas.
