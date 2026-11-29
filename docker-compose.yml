@@ -24,6 +24,11 @@ services:
     restart: unless-stopped
     environment:
       WAHA_API_KEY: ${WAHA_API_KEY}
+      # Login del dashboard y de Swagger. Obligatorios: sin esto WAHA genera una contraseña al azar que solo aparece en los logs.
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:?definí WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?definí WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
       # media.url se arma con esta base: tiene que ser alcanzable desde `app`.
       WAHA_BASE_URL: http://waha:3000
       WAHA_EVENTS_DOWNLOAD_MEDIA: "true"

@@ -30,6 +30,8 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 | `WAHA_API_KEY` | Clave de la API de WAHA (header `X-Api-Key`). |
 | `WAHA_SESSION` | Sesión de WAHA para la puesta al día al arrancar (default `default`). |
 | `WAHA_HMAC_KEY` | Clave con la que WAHA firma los webhooks. |
+| `WAHA_DASHBOARD_USERNAME` | Usuario del dashboard (y de Swagger) de WAHA. Obligatorio. |
+| `WAHA_DASHBOARD_PASSWORD` | Contraseña del dashboard (y de Swagger) de WAHA. Obligatoria. |
 | `APP_PORT` | Puerto publicado de `app` (default 3000). |
 | `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
 
@@ -50,6 +52,6 @@ WAHA no es público, así que se llega por túnel SSH:
 ssh -L 3001:127.0.0.1:3001 usuario@servidor   # el puerto es WAHA_PORT
 ```
 
-Abrí `http://localhost:3001/dashboard`, usá la `WAHA_API_KEY`, iniciá la sesión `default` y escaneá el QR
+Abrí `http://localhost:3001/dashboard` y entrá con `WAHA_DASHBOARD_USERNAME`/`WAHA_DASHBOARD_PASSWORD`. En **Workers**, editá el worker y cargá la `WAHA_API_KEY`; después iniciá la sesión `default` y escaneá el QR
 desde WhatsApp → Dispositivos vinculados. La sesión queda en el volumen `waha_sessions`.
 El webhook global (`message.any`, firmado con HMAC, con reintentos) ya viene configurado por variables de entorno en compose.
