@@ -29,34 +29,34 @@ const columns = async (t: string) =>
   ).rows.map((r) => r.column_name);
 
 describe('migraciones (S2)', () => {
-  it('crea clientas, contactos_equipo y mensajes con sus columnas', async () => {
+  it('crea customers, team_contacts y messages con sus columnas', async () => {
     const applied = await runMigrations(pool);
     expect(applied).toEqual(['001_init.sql']);
-    expect(await tables()).toEqual(['clientas', 'contactos_equipo', 'mensajes', 'schema_migrations']);
-    expect(await columns('clientas')).toEqual(
-      expect.arrayContaining(['telefono', 'wa_lid', 'nombre', 'gestion_id']),
+    expect(await tables()).toEqual(['customers', 'messages', 'schema_migrations', 'team_contacts']);
+    expect(await columns('customers')).toEqual(
+      expect.arrayContaining(['phone', 'whatsapp_lid', 'name', 'backoffice_id']),
     );
-    expect(await columns('contactos_equipo')).toEqual(
-      expect.arrayContaining(['nombre', 'telefono', 'temas']),
+    expect(await columns('team_contacts')).toEqual(
+      expect.arrayContaining(['name', 'phone', 'topics']),
     );
-    expect(await columns('mensajes')).toEqual(
+    expect(await columns('messages')).toEqual(
       expect.arrayContaining([
-        'wa_id', 'clienta_id', 'direccion', 'origen', 'tipo', 'texto', 'transcripcion',
-        'media_ref', 'cita_wa_id', 'contacto_id', 'media_mimetype', 'media_filename',
+        'whatsapp_id', 'customer_id', 'direction', 'origin', 'kind', 'body', 'transcript',
+        'media_ref', 'quoted_whatsapp_id', 'team_contact_id', 'media_mimetype', 'media_filename',
         'media_path', 'media_error',
       ]),
     );
   });
 
-  it('unicidad: telefono y wa_lid únicos pero nullables; wa_id único', async () => {
+  it('unicidad: phone y whatsapp_lid únicos pero nullables; whatsapp_id único', async () => {
     await runMigrations(pool);
-    await pool.query(`INSERT INTO clientas (nombre) VALUES ('a'), ('b')`);
-    await pool.query(`INSERT INTO clientas (telefono, wa_lid) VALUES ('1','l1')`);
-    await expect(pool.query(`INSERT INTO clientas (telefono) VALUES ('1')`)).rejects.toThrow();
-    await expect(pool.query(`INSERT INTO clientas (wa_lid) VALUES ('l1')`)).rejects.toThrow();
-    await pool.query(`INSERT INTO contactos_equipo (nombre, telefono) VALUES ('x','9')`);
+    await pool.query(`INSERT INTO customers (name) VALUES ('a'), ('b')`);
+    await pool.query(`INSERT INTO customers (phone, whatsapp_lid) VALUES ('1','l1')`);
+    await expect(pool.query(`INSERT INTO customers (phone) VALUES ('1')`)).rejects.toThrow();
+    await expect(pool.query(`INSERT INTO customers (whatsapp_lid) VALUES ('l1')`)).rejects.toThrow();
+    await pool.query(`INSERT INTO team_contacts (name, phone) VALUES ('x','9')`);
     await expect(
-      pool.query(`INSERT INTO contactos_equipo (nombre, telefono) VALUES ('y','9')`),
+      pool.query(`INSERT INTO team_contacts (name, phone) VALUES ('y','9')`),
     ).rejects.toThrow();
   });
 

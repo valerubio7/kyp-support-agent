@@ -50,23 +50,23 @@ Stack: TypeScript sobre Bun (runtime, instalación de dependencias y tests), Pos
 
 Despliegue: servidor propio con Dokploy. Un `docker-compose` con `app`, `waha` y `postgres`, con volúmenes persistentes para la sesión de WAHA y para Postgres. WAHA se comunica con la app solo por la red interna; lo único expuesto (con dominio y TLS por Traefik) es el panel.
 
-Como un servidor de casa se puede cortar (luz, internet), al arrancar la app **se pone al día**: le pide a WAHA los mensajes recientes de cada chat y guarda los que falten (es idempotente por `wa_id`). No se confía en que el webhook entregue lo que llegó mientras el servidor estuvo caído.
+Como un servidor de casa se puede cortar (luz, internet), al arrancar la app **se pone al día**: le pide a WAHA los mensajes recientes de cada chat y guarda los que falten (es idempotente por `whatsapp_id`). No se confía en que el webhook entregue lo que llegó mientras el servidor estuvo caído.
 
 ## 3. Modelo de datos
 
 | Tabla | Campos clave | Notas |
 | --- | --- | --- |
-| `clientas` | `telefono` (único), `gestion_id`, `nombre` | Se vincula a la ficha del sistema de gestión. |
-| `mensajes` | `wa_id` (único), `clienta_id`, `direccion`, `origen` (`clienta`·`panel`·`celular`·`agente`), `tipo`, `texto`, `transcripcion`, `media_ref`, `cita_wa_id` | El `wa_id` único hace que los reintentos del webhook sean inofensivos. |
-| `casos` | `clienta_id`, `estado`, `plan_vigente`, `motivo_pendiente` | Índice único parcial: un solo caso no resuelto por clienta. Nunca se borra. |
+| `customers` | `phone` (único), `whatsapp_lid` (único), `backoffice_id`, `name` | Se vincula a la ficha del sistema de gestión (`backoffice_id`); el `whatsapp_lid` es el id interno de WhatsApp si existe. |
+| `messages` | `whatsapp_id` (único), `customer_id`, `team_contact_id`, `direction` (`inbound`·`outbound`), `origin` (`customer`·`team`·`panel`·`phone`·`agent`), `kind` (`text`·`image`·`audio`·`document`·`other`), `body`, `transcript`, `media_ref`, `quoted_whatsapp_id`, `sent_at` | El `whatsapp_id` único hace que los reintentos del webhook sean inofensivos. |
+| `casos` | `customer_id`, `estado`, `plan_vigente`, `motivo_pendiente` | Índice único parcial: un solo caso no resuelto por clienta. Nunca se borra. |
 | `planes` | `caso_id`, `version`, `quiere_ahora`, `disparado_por` | Inmutables: cada replanificación crea una versión nueva. |
 | `pasos` | `plan_id`, `orden`, `tipo`, `accion`, `payload`, `condicion`, `estado`, `heredado_de` | Los pasos ya ejecutados se heredan a la versión nueva sin cambios. |
 | `ejecuciones` | `paso_id` (único), `estado`, `inicio`, `fin`, `resultado`, `error` | Es el historial (regla 12) y la garantía contra duplicados (regla 8). |
 | `aprobaciones` | `plan_id`, `tramo`, `editado`, `diff` | Lo propuesto contra lo aprobado: la métrica que habilita el modo automático. |
-| `preguntas` | `caso_id`, `destino` (`panel`·`equipo`·`clienta`), `contacto_id`, `wa_id`, `opciones`, `respuesta` | La respuesta de una persona del equipo se vincula por `cita_wa_id` o, si no cita nada, con su pregunta abierta más antigua. |
+| `preguntas` | `caso_id`, `destino` (`panel`·`equipo`·`clienta`), `team_contact_id`, `whatsapp_id`, `opciones`, `respuesta` | La respuesta de una persona del equipo se vincula por `quoted_whatsapp_id` o, si no cita nada, con su pregunta abierta más antigua. |
 | `reglas` | `tema`, `texto`, `activa`, `origen_pregunta_id` | Las reglas aprendidas guardan de qué pregunta salieron. |
 | `personalidad` | `tono`, `ejemplos` | Una sola fila. |
-| `contactos_equipo` | `nombre`, `wa_id`, `temas` | A quién se le pregunta qué. Solo personas, sin grupos. Sus chats nunca se tratan como clientas. |
+| `team_contacts` | `name`, `phone` (único), `topics` | A quién se le pregunta qué. Solo personas, sin grupos. Sus chats nunca se tratan como clientas. |
 
 ## 4. Estados del caso
 
@@ -85,10 +85,10 @@ Como un servidor de casa se puede cortar (luz, internet), al arrancar la app **s
 
 ## 5. Flujo de un mensaje entrante
 
-1. **Webhook.** Se valida el secreto de WAHA y se guarda el mensaje (idempotente por `wa_id`). Si es audio o imagen, se encola la transcripción o la lectura.
+1. **Webhook.** Se valida el secreto de WAHA y se guarda el mensaje (idempotente por `whatsapp_id`). Si es audio o imagen, se encola la transcripción o la lectura.
 2. **Clasificación.**
    - Chat de grupo (`@g.us`) → se descarta sin guardarse. El agente no usa grupos.
-   - Chat individual de una persona de `contactos_equipo` → si tiene una pregunta abierta, es la respuesta (por cita o la más antigua). Nunca abre un caso de clienta.
+   - Chat individual de una persona de `team_contacts` → si tiene una pregunta abierta, es la respuesta (por cita o la más antigua). Nunca abre un caso de clienta.
    - Cualquier otro chat individual → se agrega al hilo de esa clienta.
    - Mensaje propio (`fromMe`) que no salió del panel → origen `celular`. Se agrega al hilo y marca el plan como desactualizado. Esto resuelve la pregunta abierta de los mensajes enviados por fuera del panel.
 3. **Agrupado (regla 4).** Se programa `replanificar(clienta)` a 90 s **[decidir]**. Cada mensaje nuevo reinicia el temporizador (un solo trabajo por clienta).

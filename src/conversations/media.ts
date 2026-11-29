@@ -4,7 +4,7 @@ import type pg from 'pg';
 import type { InboundMessage, MessagingPort } from '../messaging/port.js';
 
 // Marca "sin URL": no cuenta como pendiente (no traba la puesta al día) pero se reintenta si una entrega posterior trae la referencia.
-export const SIN_URL = 'WAHA no entregó la URL de la media';
+export const NO_MEDIA_URL = 'WAHA no entregó la URL de la media';
 
 export interface MediaDeps {
   pool: pg.Pool;
@@ -30,19 +30,19 @@ export async function saveMedia({ pool, messaging, mediaDir }: MediaDeps, m: Inb
     try {
       // Revalidar dentro del lock: la entrega anterior pudo terminar entre el SELECT y el lock.
       const pending = await client.query(
-        'SELECT 1 FROM mensajes WHERE wa_id = $1 AND media_path IS NULL AND (media_error IS NULL OR media_error = $2)',
-        [m.id, SIN_URL],
+        'SELECT 1 FROM messages WHERE whatsapp_id = $1 AND media_path IS NULL AND (media_error IS NULL OR media_error = $2)',
+        [m.id, NO_MEDIA_URL],
       );
       if (!pending.rowCount) return;
       try {
         if (!mediaDir) throw new Error('MEDIA_DIR no configurado');
         const path = join(mediaDir, mediaFileName(m));
         await messaging.downloadMedia(ref, path);
-        await client.query('UPDATE mensajes SET media_path = $2, media_error = NULL WHERE wa_id = $1', [m.id, path]);
+        await client.query('UPDATE messages SET media_path = $2, media_error = NULL WHERE whatsapp_id = $1', [m.id, path]);
       } catch (err) {
         const reason = (err as Error).message.slice(0, 200);
         // Si este UPDATE falla se propaga (500): el proveedor reintenta y la fila sigue pendiente, o sea recuperable.
-        await client.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, reason]);
+        await client.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, reason]);
       }
     } finally {
       // Si el unlock falla, la conexión se destruye (release(true)) para no devolver al pool una sesión con el lock tomado.

@@ -37,7 +37,7 @@ const messages: Record<string, object[]> = {
 
 const run = (log = (..._a: unknown[]) => {}) =>
   catchUp({ pool, messaging: createWaha({ url: stub.url, apiKey: 'secret', session: 'sess' }), mediaDir: dir, log });
-const count = async () => Number((await pool.query('SELECT count(*) FROM mensajes')).rows[0].count);
+const count = async () => Number((await pool.query('SELECT count(*) FROM messages')).rows[0].count);
 
 beforeAll(async () => {
   pool = await freshPool();
@@ -45,7 +45,7 @@ beforeAll(async () => {
 });
 afterAll(() => pool.end());
 beforeEach(async () => {
-  await pool.query('TRUNCATE mensajes, clientas, contactos_equipo RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE messages, customers, team_contacts RESTART IDENTITY CASCADE');
   dir = await mkdtemp(join(tmpdir(), 'kyp-catchup-'));
   failChats = false;
   stub = await startStub((req) => {
@@ -69,16 +69,16 @@ afterEach(async () => {
 });
 
 describe('puesta al día (S6)', () => {
-  it('ingesta los mensajes de los chats individuales, con origen y media; pide limit y X-Api-Key', async () => {
+  it('ingesta los mensajes de los chats individuales, con origin y media; pide limit y X-Api-Key', async () => {
     await run();
-    const rows = (await pool.query('SELECT wa_id, origen, direccion, media_path FROM mensajes ORDER BY wa_id')).rows;
-    expect(rows.map((r) => [r.wa_id, r.origen])).toEqual([
-      ['false_5493434802909@c.us_A', 'clienta'],
-      ['false_5493434802909@c.us_C', 'clienta'],
-      ['true_5493434802909@c.us_B', 'celular'],
+    const rows = (await pool.query('SELECT whatsapp_id, origin, direction, media_path FROM messages ORDER BY whatsapp_id')).rows;
+    expect(rows.map((r) => [r.whatsapp_id, r.origin])).toEqual([
+      ['false_5493434802909@c.us_A', 'customer'],
+      ['false_5493434802909@c.us_C', 'customer'],
+      ['true_5493434802909@c.us_B', 'phone'],
     ]);
     expect(rows[1].media_path).toBeTruthy();
-    expect((await pool.query('SELECT count(*) FROM clientas')).rows[0].count).toBe('1');
+    expect((await pool.query('SELECT count(*) FROM customers')).rows[0].count).toBe('1');
     expect(stub.hits.every((h) => h.apiKey === 'secret')).toBe(true);
     expect(stub.hits.map((h) => h.url)).toContain(
       '/api/sess/chats/5493434802909%40c.us/messages?limit=50&downloadMedia=true',
@@ -149,18 +149,18 @@ describe('puesta al día liviana (S7)', () => {
     expect(await count()).toBe(3);
   });
 
-  it('@lid (wa_lid) y contacto del equipo también se mapean a sus mensajes guardados', async () => {
+  it('@lid (whatsapp_lid) y contacto del equipo también se mapean a sus mensajes guardados', async () => {
     const lid = '9876@lid';
-    await pool.query("INSERT INTO clientas (wa_lid) VALUES ($1)", [lid]);
-    await pool.query("INSERT INTO contactos_equipo (nombre, telefono) VALUES ('Eq', '5491100000000')");
+    await pool.query("INSERT INTO customers (whatsapp_lid) VALUES ($1)", [lid]);
+    await pool.query("INSERT INTO team_contacts (name, phone) VALUES ('Eq', '5491100000000')");
     await pool.query(
-      `INSERT INTO mensajes (wa_id, clienta_id, direccion, origen, tipo, enviado_at)
-       VALUES ('l1', (SELECT id FROM clientas WHERE wa_lid = $1), 'entrante', 'clienta', 'texto', to_timestamp($2))`,
+      `INSERT INTO messages (whatsapp_id, customer_id, direction, origin, kind, sent_at)
+       VALUES ('l1', (SELECT id FROM customers WHERE whatsapp_lid = $1), 'inbound', 'customer', 'text', to_timestamp($2))`,
       [lid, T + 500],
     );
     await pool.query(
-      `INSERT INTO mensajes (wa_id, contacto_id, direccion, origen, tipo, enviado_at)
-       VALUES ('e1', (SELECT id FROM contactos_equipo LIMIT 1), 'entrante', 'equipo', 'texto', to_timestamp($1))`,
+      `INSERT INTO messages (whatsapp_id, team_contact_id, direction, origin, kind, sent_at)
+       VALUES ('e1', (SELECT id FROM team_contacts LIMIT 1), 'inbound', 'team', 'text', to_timestamp($1))`,
       [T + 900],
     );
     const restore = only(lid, []);
@@ -178,18 +178,18 @@ describe('puesta al día liviana (S7)', () => {
   });
 
   it('media pendiente más vieja que el último mensaje baja el corte para poder recuperarla', async () => {
-    await pool.query("INSERT INTO clientas (telefono) VALUES ('5493434802909')");
+    await pool.query("INSERT INTO customers (phone) VALUES ('5493434802909')");
     const ins = (id: string, ts: number, mt: string | null) =>
       pool.query(
-        `INSERT INTO mensajes (wa_id, clienta_id, direccion, origen, tipo, media_mimetype, enviado_at)
-         VALUES ($1, 1, 'entrante', 'clienta', 'imagen', $3, to_timestamp($2))`,
+        `INSERT INTO messages (whatsapp_id, customer_id, direction, origin, kind, media_mimetype, sent_at)
+         VALUES ($1, 1, 'inbound', 'customer', 'image', $3, to_timestamp($2))`,
         [id, ts, mt],
       );
     await ins('false_5493434802909@c.us_C', T, 'image/jpeg');
     await ins('late', T + 1000, null);
     await run();
     expect(msgUrls()[0]).toContain(`filter.timestamp.gte=${T - 60}&`);
-    const row = (await pool.query("SELECT media_path FROM mensajes WHERE wa_id = 'false_5493434802909@c.us_C'")).rows[0];
+    const row = (await pool.query("SELECT media_path FROM messages WHERE whatsapp_id = 'false_5493434802909@c.us_C'")).rows[0];
     expect(row.media_path).toBeTruthy();
   });
 });

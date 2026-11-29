@@ -8,7 +8,7 @@ export interface ContactIdentity {
   lid: string | null;
 }
 
-/** Quién envió: el contacto, el celular propio o la API. */
+/** Quién envió: el contacto, el teléfono propio o la API. */
 export type Sender = 'contact' | 'own_phone' | 'api';
 
 export interface InboundMessage {

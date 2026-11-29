@@ -69,7 +69,7 @@ const media = (url: string, over: Record<string, unknown> = {}) => ({
   media: { url, mimetype: 'image/jpeg', filename: null },
   ...over,
 });
-const rows = async () => (await pool.query('SELECT * FROM mensajes ORDER BY id')).rows;
+const rows = async () => (await pool.query('SELECT * FROM messages ORDER BY id')).rows;
 
 beforeAll(async () => {
   pool = await freshPool();
@@ -81,7 +81,7 @@ afterAll(async () => {
   await pool.end();
 });
 beforeEach(async () => {
-  await pool.query('TRUNCATE mensajes, clientas, contactos_equipo RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE messages, customers, team_contacts RESTART IDENTITY CASCADE');
   dir = await mkdtemp(join(tmpdir(), 'kyp-media-'));
   status = 200;
   foreign.hits.length = 0;
