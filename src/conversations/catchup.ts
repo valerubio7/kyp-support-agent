@@ -1,0 +1,49 @@
+import type pg from 'pg';
+import type { ContactIdentity, MessagingPort } from '../messaging/port.js';
+import { ingestMessage } from './ingest.js';
+
+const CHATS = 100;
+const MESSAGES = 50;
+const MARGIN_S = 60; // holgura sobre el último guardado: relojes y orden de llegada no son exactos; la ingesta es idempotente.
+
+/** Desde cuándo pedir un chat: el último guardado, o la media pendiente más vieja si la hay; undefined si no hay nada guardado. */
+async function sinceOf(pool: pg.Pool, { phone, lid }: ContactIdentity): Promise<Date | undefined> {
+  const r = await pool.query(
+    `SELECT floor(extract(epoch FROM LEAST(max(m.enviado_at),
+              min(m.enviado_at) FILTER (WHERE m.media_path IS NULL AND m.media_error IS NULL AND m.tipo <> 'texto'))))::bigint AS since
+       FROM mensajes m
+       LEFT JOIN clientas c ON c.id = m.clienta_id
+       LEFT JOIN contactos_equipo e ON e.id = m.contacto_id
+      WHERE c.wa_lid = $1 OR c.telefono = $2 OR e.telefono = $2`,
+    [lid, phone],
+  );
+  const since = r.rows[0].since;
+  return since === null ? undefined : new Date((Number(since) - MARGIN_S) * 1000);
+}
+
+/** S6: pasa los últimos mensajes de los chats recientes por la ingesta (idempotente). Nunca lanza: arrancar no depende del proveedor de mensajería. */
+export async function catchUp(opts: {
+  pool: pg.Pool;
+  messaging: MessagingPort;
+  mediaDir?: string;
+  log?: (...a: unknown[]) => void;
+}): Promise<void> {
+  const { pool, messaging, mediaDir, log = console.error } = opts;
+  try {
+    let stored = 0;
+    for (const chat of (await messaging.listRecentChats(CHATS)).filter((c) => c.kind === 'direct')) {
+      // Aislado por chat: uno que falla se loguea y no frena a los demás.
+      try {
+        // Viejos primero, para que clientas y lids se creen en orden cronológico.
+        const msgs = (await messaging.chatMessages(chat.id, MESSAGES, await sinceOf(pool, chat.contact))).sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
+        for (const msg of msgs)
+          if ((await ingestMessage({ pool, messaging, mediaDir }, msg)) === 'stored') stored++;
+      } catch (err) {
+        log(`Puesta al día: falló el chat ${chat.id}:`, (err as Error).message);
+      }
+    }
+    console.log(`Puesta al día: ${stored} mensajes nuevos`);
+  } catch (err) {
+    log('Puesta al día fallida (la app sigue):', (err as Error).message);
+  }
+}

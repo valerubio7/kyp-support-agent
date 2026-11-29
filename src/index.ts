@@ -1,9 +1,11 @@
-import { loadConfig } from './config.js';
-import { catchUp } from './catchup.js';
-import { createPool } from './db.js';
-import { runMigrations } from './migrate.js';
-import { buildServer } from './server.js';
-import { createWaha } from './waha.js';
+import { catchUp } from './conversations/catchup.js';
+import { ingestMessage } from './conversations/ingest.js';
+import { createWaha } from './messaging/waha/client.js';
+import { wahaWebhook } from './messaging/waha/webhook.js';
+import { loadConfig } from './platform/config.js';
+import { createPool } from './platform/db.js';
+import { buildServer } from './platform/http.js';
+import { runMigrations } from './platform/migrate.js';
 
 let config;
 try {
@@ -17,9 +19,18 @@ const pool = createPool(config.DATABASE_URL);
 const applied = await runMigrations(pool);
 console.log(`Migraciones aplicadas: ${applied.join(', ') || 'ninguna'}`);
 
-const waha = createWaha({ url: config.WAHA_URL, apiKey: config.WAHA_API_KEY, mediaMaxBytes: config.MEDIA_MAX_BYTES });
-const app = buildServer({ pool, hmacKey: config.WAHA_HMAC_KEY, waha, mediaDir: config.MEDIA_DIR });
+const waha = createWaha({
+  url: config.WAHA_URL,
+  apiKey: config.WAHA_API_KEY,
+  session: config.WAHA_SESSION,
+  mediaMaxBytes: config.MEDIA_MAX_BYTES,
+});
+const deps = { pool, messaging: waha, mediaDir: config.MEDIA_DIR };
+const app = buildServer({
+  pool,
+  routes: [wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
+});
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);
 // Sin await: los webhooks entran mientras se pone al día; catchUp no lanza.
-void catchUp({ pool, waha, mediaDir: config.MEDIA_DIR, session: config.WAHA_SESSION });
+void catchUp(deps);

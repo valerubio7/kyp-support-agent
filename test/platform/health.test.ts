@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { buildServer } from '../src/server.js';
-import { freshPool } from './helpers.js';
+import { buildServer } from '../../src/platform/http.js';
+import { freshPool } from '../helpers.js';
 
 describe('GET /health (S1)', () => {
   let pool: pg.Pool;

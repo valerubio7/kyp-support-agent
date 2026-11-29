@@ -2,16 +2,11 @@ import { createWriteStream } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { WahaMessage } from './ingest.js';
+import type { MessagingPort } from '../port.js';
+import { classifyChat, resolveChat, toInbound, type ResolveLid, type WahaMessage } from './map.js';
 
-export type ResolveLid = (session: string, lid: string) => Promise<{ lid: string; pn: string | null }>;
-
-export interface Waha {
+export interface Waha extends MessagingPort {
   resolveLid: ResolveLid;
-  /** Descarga en streaming a `dest`; solo del origen de WAHA_URL (la URL viene del payload). Con tope y timeout; si falla no deja archivo parcial. */
-  downloadMedia(url: string, dest: string): Promise<void>;
-  listChats(session: string, limit: number): Promise<{ id: string }[]>;
-  chatMessages(session: string, chatId: string, limit: number, sinceTs?: number): Promise<Omit<WahaMessage, 'session'>[]>;
 }
 
 export const DEFAULT_MEDIA_MAX_BYTES = 100 * 1024 * 1024;
@@ -20,11 +15,13 @@ export const DEFAULT_MEDIA_TIMEOUT_MS = 120_000;
 export function createWaha({
   url,
   apiKey,
+  session,
   mediaMaxBytes = DEFAULT_MEDIA_MAX_BYTES,
   mediaTimeoutMs = DEFAULT_MEDIA_TIMEOUT_MS,
 }: {
   url: string;
   apiKey: string;
+  session: string;
   mediaMaxBytes?: number;
   mediaTimeoutMs?: number;
 }): Waha {
@@ -35,10 +32,12 @@ export function createWaha({
     if (!res.ok) throw new Error(`WAHA ${label} respondió ${res.status}`);
     return (await res.json()) as T;
   };
+  const resolveLid: ResolveLid = (sess, lid) =>
+    getJson(`/api/${encodeURIComponent(sess)}/lids/${encodeURIComponent(lid)}`, 'lids');
   return {
-    resolveLid: (session, lid) =>
-      getJson(`/api/${encodeURIComponent(session)}/lids/${encodeURIComponent(lid)}`, 'lids'),
+    resolveLid,
 
+    // La ref opaca es la URL del payload: solo se baja del origen de WAHA_URL.
     async downloadMedia(mediaUrl, dest) {
       if (new URL(mediaUrl).origin !== new URL(base).origin) throw new Error('origen de media no permitido');
       const tooBig = () => new Error(`media excede MEDIA_MAX_BYTES (${mediaMaxBytes})`);
@@ -74,19 +73,24 @@ export function createWaha({
       }
     },
 
-    async listChats(session, limit) {
+    async listRecentChats(limit) {
       const chats = await getJson<{ id: unknown }[]>(
         `/api/${encodeURIComponent(session)}/chats?limit=${limit}&sortBy=messageTimestamp&sortOrder=desc`,
         'chats',
       );
-      return chats.filter((c): c is { id: string } => typeof c?.id === 'string');
+      return chats.flatMap((c) => (typeof c?.id === 'string' ? [{ id: c.id, ...classifyChat(c.id) }] : []));
     },
 
     // filter.timestamp.gte (segundos unix): confirmado en la doc de WAHA (how-to/chats).
-    chatMessages: (session, chatId, limit, sinceTs) =>
-      getJson(
+    async chatMessages(chatId, limit, since) {
+      const sinceTs = since && Math.floor(since.getTime() / 1000);
+      const msgs = await getJson<WahaMessage[]>(
         `/api/${encodeURIComponent(session)}/chats/${encodeURIComponent(chatId)}/messages?limit=${limit}${sinceTs === undefined ? '' : `&filter.timestamp.gte=${sinceTs}`}&downloadMedia=true`,
         'messages',
-      ),
+      );
+      // Un solo lookup de @lid por chat, y ninguno si no hay mensajes.
+      const chat = msgs.length ? await resolveChat(chatId, session, resolveLid) : undefined;
+      return msgs.map((m) => toInbound(m, chat!));
+    },
   };
 }

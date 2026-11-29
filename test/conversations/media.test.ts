@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { runMigrations } from '../src/migrate.js';
-import { buildServer } from '../src/server.js';
-import { createWaha } from '../src/waha.js';
-import { freshPool } from './helpers.js';
-import { startStub, type Stub } from './stub.js';
+import { runMigrations } from '../../src/platform/migrate.js';
+import { ingestMessage } from '../../src/conversations/ingest.js';
+import { wahaWebhook } from '../../src/messaging/waha/webhook.js';
+import { buildServer } from '../../src/platform/http.js';
+import { createWaha } from '../../src/messaging/waha/client.js';
+import { freshPool } from '../helpers.js';
+import { startStub, type Stub } from '../stub.js';
 
 const KEY = 'k';
 const BYTES = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x10, 0x4a]);
@@ -44,11 +46,11 @@ const raw_ = async (h: (req: IncomingMessage, res: ServerResponse) => void) => {
 
 const post = (payload: object, o: { waha?: { mediaMaxBytes?: number; mediaTimeoutMs?: number }; pool?: pg.Pool; url?: string } = {}) => {
   const raw = JSON.stringify({ event: 'message.any', session: 'default', payload });
+  const waha = createWaha({ url: o.url ?? wahaStub.url, apiKey: 'secret', session: 'default', ...o.waha });
+  const deps = { pool: o.pool ?? pool, messaging: waha, mediaDir: dir };
   return buildServer({
-    pool: o.pool ?? pool,
-    hmacKey: KEY,
-    mediaDir: dir,
-    waha: createWaha({ url: o.url ?? wahaStub.url, apiKey: 'secret', ...o.waha }),
+    pool: deps.pool,
+    routes: [wahaWebhook({ hmacKey: KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
   }).inject({
     method: 'POST',
     url: '/webhooks/waha',
@@ -347,7 +349,7 @@ describe('downloadMedia — timeout a mitad del cuerpo, determinista (S7, S8)', 
     const d = await mkdtemp(join(tmpdir(), 'kyp-timeout-'));
     try {
       await expect(
-        createWaha({ url, apiKey: 'k', mediaTimeoutMs: 300 }).downloadMedia(`${url}/f`, join(d, 'out.bin')),
+        createWaha({ url, apiKey: 'k', session: 'default', mediaTimeoutMs: 300 }).downloadMedia(`${url}/f`, join(d, 'out.bin')),
       ).rejects.toThrow(/tiempo/);
       expect(await readdir(d)).toEqual([]);
     } finally {
@@ -371,7 +373,7 @@ describe('downloadMedia — respuesta comprimida (S7, S8)', () => {
     const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
     const d = await mkdtemp(join(tmpdir(), 'kyp-gzip-'));
     try {
-      await createWaha({ url, apiKey: 'k' }).downloadMedia(`${url}/f`, join(d, 'out.bin'));
+      await createWaha({ url, apiKey: 'k', session: 'default' }).downloadMedia(`${url}/f`, join(d, 'out.bin'));
       expect(await readFile(join(d, 'out.bin'))).toEqual(body);
     } finally {
       srv.close();

@@ -27,10 +27,24 @@ Cada proveedor vive detrás de un puerto propio; el núcleo nunca importa un SDK
 
 | Puerto | Responsabilidad |
 | --- | --- |
-| `Mensajeria` | Recibir eventos, enviar texto, reenviar media, descargar media. |
+| `Mensajeria` (`src/messaging/port.ts`) | Hoy: descargar media por referencia opaca, listar chats recientes y traer los mensajes de un chat, ya traducidos al tipo neutral (`InboundMessage`). Los eventos entrantes los entrega el adaptador (`messaging/waha/`) a `conversations/`. Después: enviar texto y reenviar media. |
 | `Gestion` | Lecturas libres (ficha, saldo, pedidos, pagos) y escrituras tipadas (registrar pago, pasar a despacho, datos de envío). Depende de la API de PampaServers **[investigar]**. |
 | `Modelo` | Turno de agente con herramientas de lectura y salida estructurada. API compatible con OpenAI, para poder cambiar de proveedor. |
 | `Transcripcion` | Audio → texto. |
+
+### Estructura de carpetas
+
+```
+src/
+  index.ts          punto de arranque: cablea config, base, migraciones, HTTP, adaptador y puesta al día
+  platform/         config, db, migrate y servidor HTTP (/health + registro de rutas de módulos)
+  messaging/        puerto neutral (port.ts)
+    waha/           adaptador: cliente HTTP, webhook con HMAC y traducción del payload de WAHA
+  conversations/    ingesta, media y puesta al día; solo importa de messaging/port.ts y platform/
+```
+
+`conversations/` no conoce conceptos de WAHA (sesión, `fromMe`, `@lid`, etc.): resolver `@lid`, la sesión, la guarda de origen de la media y la firma HMAC son del adaptador.
+Módulos futuros (aún sin carpeta): `backoffice/` (puerto de gestión), `cases/` (casos, planes, ejecutor), `agent/` (modelo y transcripción) y `web/` (panel).
 
 Stack: TypeScript sobre Bun (runtime, instalación de dependencias y tests), Postgres, `pg-boss` para la cola, Fastify o Hono para la API, React + Vite para el panel, Zod para los esquemas compartidos (plan, pasos, payloads).
 

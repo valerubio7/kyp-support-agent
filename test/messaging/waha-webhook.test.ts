@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { runMigrations } from '../src/migrate.js';
-import { buildServer } from '../src/server.js';
-import type { Waha } from '../src/waha.js';
-import { freshPool } from './helpers.js';
+import { runMigrations } from '../../src/platform/migrate.js';
+import { ingestMessage } from '../../src/conversations/ingest.js';
+import { buildServer } from '../../src/platform/http.js';
+import { wahaWebhook } from '../../src/messaging/waha/webhook.js';
+import { freshPool } from '../helpers.js';
 
 const KEY = 'my-secret-key';
 const sign = (raw: string, key = KEY) => createHmac('sha512', key).update(raw).digest('hex');
@@ -15,14 +16,16 @@ let pool: pg.Pool;
 let lids: Record<string, string | null> = {};
 const lidCalls: string[][] = [];
 let lidFails = false;
-const waha: Waha = {
-  resolveLid: async (session, lid) => {
-    lidCalls.push([session, lid]);
-    if (lidFails) throw new Error('WAHA no responde');
-    return { lid, pn: lids[lid] ?? null };
-  },
+const resolveLid = async (session: string, lid: string) => {
+  lidCalls.push([session, lid]);
+  if (lidFails) throw new Error('WAHA no responde');
+  return { lid, pn: lids[lid] ?? null };
 };
-const app = () => buildServer({ pool, hmacKey: KEY, waha });
+const app = () =>
+  buildServer({
+    pool,
+    routes: [wahaWebhook({ hmacKey: KEY, resolveLid, onMessage: (m) => ingestMessage({ pool, messaging: { downloadMedia: async () => {} } }, m) })],
+  });
 
 const msg = (over: Record<string, unknown> = {}) => ({
   id: 'false_5493434802909@c.us_A1',

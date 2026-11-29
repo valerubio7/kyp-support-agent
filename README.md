@@ -18,6 +18,10 @@ Los tests usan un Postgres real vía `TEST_DATABASE_URL` y dejan el schema vací
 
 Para correr la app local: copiá `.env.example` a `.env`, descomentá las variables del final y `bun run dev` (Bun carga `.env` solo).
 
+## Estructura
+
+`src/index.ts` arranca la app. `src/platform/` (config, db, migraciones, HTTP), `src/messaging/` (puerto neutral `port.ts` y adaptador WAHA en `waha/`) y `src/conversations/` (ingesta, media, puesta al día). Los tests en `test/` espejan esas carpetas. Detalle y módulos futuros en `docs/diseno-tecnico.md` §2.
+
 ## Variables de entorno
 
 | Variable | Uso |

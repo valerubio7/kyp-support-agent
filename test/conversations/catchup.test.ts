@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { catchUp } from '../src/catchup.js';
-import { runMigrations } from '../src/migrate.js';
-import { createWaha } from '../src/waha.js';
-import { freshPool } from './helpers.js';
-import { startStub, type Stub } from './stub.js';
+import { catchUp } from '../../src/conversations/catchup.js';
+import { runMigrations } from '../../src/platform/migrate.js';
+import { createWaha } from '../../src/messaging/waha/client.js';
+import { freshPool } from '../helpers.js';
+import { startStub, type Stub } from '../stub.js';
 
 let pool: pg.Pool;
 let stub: Stub;
@@ -36,7 +36,7 @@ const messages: Record<string, object[]> = {
 };
 
 const run = (log = (..._a: unknown[]) => {}) =>
-  catchUp({ pool, waha: createWaha({ url: stub.url, apiKey: 'secret' }), mediaDir: dir, session: 'sess', log });
+  catchUp({ pool, messaging: createWaha({ url: stub.url, apiKey: 'secret', session: 'sess' }), mediaDir: dir, log });
 const count = async () => Number((await pool.query('SELECT count(*) FROM mensajes')).rows[0].count);
 
 beforeAll(async () => {

@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type pg from 'pg';
 
-const DEFAULT_DIR = new URL('../migrations', import.meta.url).pathname;
+const DEFAULT_DIR = new URL('../../migrations', import.meta.url).pathname;
 
 /** Aplica en orden las migraciones pendientes, cada una en su transacción. Devuelve las aplicadas. */
 export async function runMigrations(pool: pg.Pool, dir = DEFAULT_DIR): Promise<string[]> {

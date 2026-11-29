@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { loadConfig } from '../src/config.js';
+import { loadConfig } from '../../src/platform/config.js';
 
 const full = {
   DATABASE_URL: 'postgres://u:p@h/db',

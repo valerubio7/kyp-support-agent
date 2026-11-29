@@ -3,8 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
-import { runMigrations } from '../src/migrate.js';
-import { freshPool } from './helpers.js';
+import { runMigrations } from '../../src/platform/migrate.js';
+import { freshPool } from '../helpers.js';
 
 let pool: pg.Pool;
 beforeEach(async () => {
