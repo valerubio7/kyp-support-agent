@@ -52,6 +52,7 @@ async function saveMedia(
   // Claim: lock de sesión por mensaje en una conexión dedicada; si otra entrega ya está bajando este archivo, no se baja dos veces.
   // Se libera solo si la conexión muere. shortcut: ocupa una conexión del pool durante la descarga (máx. el timeout); con mucha concurrencia de media, subir el pool.
   const client = await pool.connect();
+  let unlockFailed = false;
   try {
     const got = (await client.query('SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS ok', [m.id])).rows[0].ok;
     if (!got) return;
@@ -73,10 +74,11 @@ async function saveMedia(
         await client.query('UPDATE mensajes SET media_error = $2 WHERE wa_id = $1', [m.id, reason]);
       }
     } finally {
-      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [m.id]);
+      // Si el unlock falla, la conexión se destruye (release(true)) para no devolver al pool una sesión con el lock tomado.
+      await client.query('SELECT pg_advisory_unlock(hashtextextended($1, 0))', [m.id]).catch(() => (unlockFailed = true));
     }
   } finally {
-    client.release();
+    client.release(unlockFailed);
   }
 }
 
