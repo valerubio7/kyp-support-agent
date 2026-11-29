@@ -9,6 +9,7 @@ services:
       WAHA_API_KEY: ${WAHA_API_KEY}
       WAHA_HMAC_KEY: ${WAHA_HMAC_KEY}
       WAHA_SESSION: default
+      GROQ_API_KEY: ${GROQ_API_KEY}
       MEDIA_DIR: /data/media
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-104857600}
     volumes:

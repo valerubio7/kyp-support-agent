@@ -6,6 +6,7 @@ const full = {
   WAHA_URL: 'http://waha:3000',
   WAHA_API_KEY: 'k',
   WAHA_HMAC_KEY: 'h',
+  GROQ_API_KEY: 'g',
   MEDIA_DIR: '/media',
 };
 

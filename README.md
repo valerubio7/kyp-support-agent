@@ -28,6 +28,7 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 | --- | --- |
 | `POSTGRES_PASSWORD` | Contraseña de Postgres (compose arma `DATABASE_URL`). |
 | `WAHA_API_KEY` | Clave de la API de WAHA (header `X-Api-Key`). |
+| `GROQ_API_KEY` | Clave de Groq para transcribir audios (`whisper-large-v3-turbo`, español). Obligatoria. |
 | `WAHA_SESSION` | Sesión de WAHA para la puesta al día al arrancar (default `default`). |
 | `WAHA_HMAC_KEY` | Clave con la que WAHA firma los webhooks. |
 | `WAHA_DASHBOARD_USERNAME` | Usuario del dashboard (y de Swagger) de WAHA. Obligatorio. |
@@ -35,7 +36,7 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 | `APP_PORT` | Puerto publicado de `app` (default 3000). |
 | `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
 
-La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `MEDIA_DIR` (y opcionales `PORT`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
+La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `GROQ_API_KEY`, `MEDIA_DIR` (y opcionales `PORT`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
 Al arrancar aplica las migraciones pendientes de `migrations/`.
 
 ## Despliegue (Dokploy / docker compose)

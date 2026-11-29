@@ -2,6 +2,7 @@ import type pg from 'pg';
 import type { InboundMessage } from '../messaging/port.js';
 import type { ConversationDeps } from './deps.js';
 import { MEDIA_URL_MISSING, saveMedia } from './media.js';
+import { transcribeAudio } from './transcribe.js';
 
 export type IngestResult = 'stored' | 'duplicate' | 'discarded';
 
@@ -37,6 +38,7 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     // Media pendiente (nunca bajada ni fallida): reintento por entrega repetida o puesta al día.
     if (m.media?.ref && media_path === null && (media_error === null || media_error === MEDIA_URL_MISSING))
       await saveMedia(deps, m, m.media.ref);
+    await transcribeAudio(deps, m.id); // no-op salvo audio con media guardada y sin transcript ni error
     return 'duplicate';
   }
 
@@ -92,7 +94,9 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     ],
   );
   if (!r.rowCount) return 'duplicate';
-  if (m.media?.ref) await saveMedia(deps, m, m.media.ref);
-  else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
+  if (m.media?.ref) {
+    await saveMedia(deps, m, m.media.ref);
+    await transcribeAudio(deps, m.id);
+  } else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
   return 'stored';
 }

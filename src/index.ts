@@ -6,6 +6,7 @@ import { loadConfig } from './platform/config.js';
 import { createPool } from './platform/db.js';
 import { buildServer } from './platform/http.js';
 import { runMigrations } from './platform/migrate.js';
+import { createGroq } from './transcription/groq/client.js';
 
 let config;
 try {
@@ -25,7 +26,7 @@ const waha = createWaha({
   session: config.WAHA_SESSION,
   mediaMaxBytes: config.MEDIA_MAX_BYTES,
 });
-const deps = { pool, messaging: waha, mediaDir: config.MEDIA_DIR };
+const deps = { pool, messaging: waha, mediaDir: config.MEDIA_DIR, transcriber: createGroq({ apiKey: config.GROQ_API_KEY }) };
 const app = buildServer({
   pool,
   routes: [wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
