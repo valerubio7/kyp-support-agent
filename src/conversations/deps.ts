@@ -7,4 +7,6 @@ export interface ConversationDeps {
   messaging: Pick<MessagingPort, 'downloadMedia'>;
   mediaDir?: string;
   transcriber?: Transcriber;
+  /** Se llama después de guardar un mensaje NUEVO (y de intentar transcribirlo) de la clienta o del celular propio. */
+  onCustomerActivity?: (customerId: number, origin: 'customer' | 'phone') => Promise<void>;
 }

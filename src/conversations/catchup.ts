@@ -28,9 +28,10 @@ export async function catchUp(opts: {
   messaging: MessagingPort;
   mediaDir?: string;
   transcriber?: ConversationDeps['transcriber'];
+  onCustomerActivity?: ConversationDeps['onCustomerActivity'];
   log?: (...a: unknown[]) => void;
 }): Promise<void> {
-  const { pool, messaging, mediaDir, transcriber, log = console.error } = opts;
+  const { pool, messaging, mediaDir, transcriber, onCustomerActivity, log = console.error } = opts;
   try {
     let stored = 0;
     for (const chat of (await messaging.listRecentChats(CHATS)).filter((c) => c.kind === 'direct')) {
@@ -39,7 +40,7 @@ export async function catchUp(opts: {
         // Viejos primero, para que customers y lids se creen en orden cronológico.
         const msgs = (await messaging.chatMessages(chat.id, MESSAGES, await sinceOf(pool, chat.contact))).sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
         for (const msg of msgs)
-          if ((await ingestMessage({ pool, messaging, mediaDir, transcriber }, msg)) === 'stored') stored++;
+          if ((await ingestMessage({ pool, messaging, mediaDir, transcriber, onCustomerActivity }, msg)) === 'stored') stored++;
       } catch (err) {
         log(`Puesta al día: falló el chat ${chat.id}:`, (err as Error).message);
       }

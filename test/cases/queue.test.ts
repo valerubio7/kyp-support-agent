@@ -1,0 +1,101 @@
+import pg from 'pg';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
+import { pollReplans, scheduleReplan, startReplanPoller } from '../../src/cases/queue.js';
+import { runMigrations } from '../../src/platform/migrate.js';
+import { freshPool } from '../helpers.js';
+
+let pool: pg.Pool;
+beforeAll(async () => {
+  pool = await freshPool();
+  await runMigrations(pool);
+});
+afterAll(() => pool.end());
+beforeEach(async () => {
+  await pool.query('TRUNCATE messages, customers, team_contacts, replan_queue RESTART IDENTITY CASCADE');
+  await pool.query(`INSERT INTO customers (phone) VALUES ('1'), ('2'), ('3')`);
+});
+
+const queue = async () => (await pool.query(`SELECT customer_id, reason, due_at, extract(epoch FROM due_at - now()) AS secs FROM replan_queue ORDER BY customer_id`)).rows;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const until = async (f: () => boolean, ms = 3000) => {
+  for (const t = Date.now(); !f() && Date.now() - t < ms; ) await sleep(20);
+};
+
+describe('agrupado (S4)', () => {
+  it('scheduleReplan: una fila por clienta, due_at = ahora + 90 s por defecto', async () => {
+    await scheduleReplan(pool, 1, 'customer');
+    const [r] = await queue();
+    expect(r.reason).toBe('customer');
+    expect(Number(r.secs)).toBeGreaterThan(85);
+    expect(Number(r.secs)).toBeLessThanOrEqual(90);
+  });
+
+  it('cada mensaje nuevo reinicia la espera: dos schedules → una fila, due_at posterior', async () => {
+    await scheduleReplan(pool, 1, 'customer', 1_000);
+    const first = (await queue())[0].due_at as Date;
+    await sleep(30);
+    await scheduleReplan(pool, 1, 'phone', 1_000);
+    const rows = await queue();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].due_at.getTime()).toBeGreaterThan(first.getTime());
+    expect(rows[0].reason).toBe('phone');
+  });
+
+  it('pollReplans: atiende solo las vencidas, las saca de la cola y pasa clienta y motivo', async () => {
+    await scheduleReplan(pool, 1, 'customer', -1_000);
+    await scheduleReplan(pool, 2, 'phone', -1_000);
+    await scheduleReplan(pool, 3, 'customer', 60_000);
+    const seen: [number, string][] = [];
+    expect(await pollReplans(pool, async (id, reason) => void seen.push([id, reason]))).toBe(2);
+    expect(seen.sort()).toEqual([[1, 'customer'], [2, 'phone']]);
+    expect((await queue()).map((r) => Number(r.customer_id))).toEqual([3]);
+    expect(await pollReplans(pool, async () => { throw new Error('no debería'); })).toBe(0);
+  });
+
+  it('dos pollers simultáneos no atienden nunca la misma fila', async () => {
+    await pool.query(`INSERT INTO customers (phone) SELECT 'x' || g FROM generate_series(1, 40) g`);
+    await pool.query(`INSERT INTO replan_queue (customer_id, due_at, reason) SELECT id, now() - interval '1 second', 'customer' FROM customers`);
+    const seen: number[] = [];
+    const handle = async (id: number) => {
+      await sleep(1);
+      seen.push(id);
+    };
+    await Promise.all([1, 2, 3].map(async () => { while ((await pollReplans(pool, handle, 5)) > 0); }));
+    expect(seen).toHaveLength(43);
+    expect(new Set(seen).size).toBe(43);
+    expect(await queue()).toHaveLength(0);
+  });
+
+  it('el error del handler se loguea, no se propaga y no frena a las demás', async () => {
+    await scheduleReplan(pool, 1, 'customer', -1_000);
+    await scheduleReplan(pool, 2, 'customer', -1_000);
+    const seen: number[] = [];
+    const logged: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a) => void logged.push(a);
+    try {
+      await pollReplans(pool, async (id) => {
+        if (id === 1) throw new Error('boom');
+        seen.push(id);
+      });
+    } finally {
+      console.error = orig;
+    }
+    expect(seen).toEqual([2]);
+    expect(JSON.stringify(logged)).toContain('boom');
+  });
+
+  it('startReplanPoller: atiende las vencidas solo, y stop() lo detiene', async () => {
+    const seen: number[] = [];
+    const stop = startReplanPoller({ pool, intervalMs: 20, handle: async (id) => void seen.push(id) });
+    await scheduleReplan(pool, 1, 'customer', 0);
+    await until(() => seen.length === 1);
+    expect(seen).toEqual([1]);
+    stop();
+    await sleep(60);
+    await scheduleReplan(pool, 2, 'customer', 0);
+    await sleep(100);
+    expect(seen).toEqual([1]);
+    expect(await queue()).toHaveLength(1);
+  });
+});

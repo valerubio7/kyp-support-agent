@@ -98,5 +98,11 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     await saveMedia(deps, m, m.media.ref);
     await transcribeAudio(deps, m.id);
   } else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
+  if (customerId !== null && (origin === 'customer' || origin === 'phone') && deps.onCustomerActivity) {
+    // Una falla al programar la replanificación no debe perder el mensaje ya guardado.
+    await deps.onCustomerActivity(Number(customerId), origin).catch((err) =>
+      console.error('No se pudo avisar actividad de la clienta:', (err as Error).message),
+    );
+  }
   return 'stored';
 }
