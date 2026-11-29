@@ -157,6 +157,22 @@ describe('agrupado (S4)', () => {
 });
 
 describe('lease por clienta, no por lote (S4)', () => {
+  it('mensaje con espera de 90 s durante el turno: la fila queda con el due_at nuevo, sin lease y no corre en la misma pasada', async () => {
+    await scheduleReplan(pool, 1, 'customer', -1_000);
+    const seen: string[] = [];
+    expect(
+      await pollReplans(pool, async (id) => {
+        seen.push('a');
+        await scheduleReplan(pool, id, 'customer', 90_000);
+      }),
+    ).toBe(1);
+    const [row] = (await pool.query(`SELECT claimed_until, extract(epoch FROM due_at - now()) AS secs FROM replan_queue`)).rows;
+    expect(row.claimed_until).toBeNull();
+    expect(Number(row.secs)).toBeGreaterThan(85);
+    expect(await pollReplans(pool, async () => void seen.push('b'))).toBe(0);
+    expect(seen).toEqual(['a']);
+  });
+
   it('con turnos lentos y lease corto, un segundo poller nunca toma una clienta que el primero todavía va a procesar', async () => {
     for (const id of [1, 2, 3]) await scheduleReplan(pool, id, 'customer', 0);
     const handled: number[] = [];
