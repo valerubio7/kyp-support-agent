@@ -44,3 +44,15 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
   - un payload con `media` pero `hasMedia:false` ya no guarda el mimetype.
   Las dos son raras e inocuas.
 - **L5** T2 en `34b0fce`: esquema e identificadores en inglés; typecheck OK; 77/77 en dos corridas del padre. Las aserciones cambiaron solo por los renombres; el orden de la lista de tablas en `migrate.test.ts` cambió porque es alfabético. Quedan en español los logs, los textos de `media_error`, algunos comentarios y algunos títulos de tests. El worker vio fallar una vez "dos entregas simultáneas" (S7); pasa en las re-corridas y también en el commit base. Queda anotado como posible test inestable por timing.
+- **L6** Revisión nativa de `6ea0da3..b78c777`: **aprobada** (lineage `review-052bbf8ffe473d84`). El primer resultado del revisor de legibilidad lo rechazó la herramienta por formato (campo `SUGGESTION`); se volvió a correr el turno ofrecido y se aceptó. Dejó 10 advertencias, todas resueltas en `178041d`. Dos con test RED→GREEN:
+  - el webhook ya no se arma con una clave HMAC vacía;
+  - con `hasMedia:false` y media se vuelve a guardar el mimetype y el tipo. Esto revierte la diferencia anotada en L4.
+  Además:
+  - una sola fuente para la sesión de WAHA;
+  - `originOf` explícito y el tipo `ConversationDeps`;
+  - sin aserción `!`;
+  - `ChatInfo` en el puerto;
+  - el centinela neutral `'no llegó la URL de la media'`;
+  - sin la columna `media_ref`;
+  - `phone` en lugar de `celular` en el diseño.
+  Suite: 79/79 en dos corridas. El grep de S2 (sin distinguir mayúsculas) da vacío.
