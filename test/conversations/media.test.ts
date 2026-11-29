@@ -44,10 +44,12 @@ const raw_ = async (h: (req: IncomingMessage, res: ServerResponse) => void) => {
   return r;
 };
 
-const post = (payload: object, o: { waha?: { mediaMaxBytes?: number; mediaTimeoutMs?: number }; pool?: pg.Pool; url?: string } = {}) => {
+const post = (payload: object, o: { waha?: { mediaMaxBytes?: number; mediaTimeoutMs?: number }; pool?: pg.Pool; url?: string; onDownload?: () => void } = {}) => {
   const raw = JSON.stringify({ event: 'message.any', session: 'default', payload });
   const waha = createWaha({ url: o.url ?? wahaStub.url, apiKey: 'secret', session: 'default', ...o.waha });
-  const deps = { pool: o.pool ?? pool, messaging: waha, mediaDir: dir };
+  // onDownload cuenta las descargas que pide saveMedia (lo que protege el lock), no las peticiones HTTP.
+  const messaging = o.onDownload ? { ...waha, downloadMedia: (...a: Parameters<typeof waha.downloadMedia>) => (o.onDownload!(), waha.downloadMedia(...a)) } : waha;
+  const deps = { pool: o.pool ?? pool, messaging, mediaDir: dir };
   return buildServer({
     pool: deps.pool,
     routes: [wahaWebhook({ hmacKey: KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
@@ -255,9 +257,12 @@ describe('media recuperable (S7)', () => {
     await post(pending());
     const srv = await raw_((_req, res) => { setTimeout(() => res.writeHead(200).end(BYTES), 300); });
     const p = media(U(srv));
-    const out = await Promise.all([post(p, { url: srv.url }), post(p, { url: srv.url })]);
+    // Se cuentan las llamadas a downloadMedia y no srv.hits: el fetch de Bun a veces repite por su cuenta una petición lenta (~1 de 150), sin que saveMedia lo pida.
+    let downloads = 0;
+    const o = { url: srv.url, onDownload: () => downloads++ };
+    const out = await Promise.all([post(p, o), post(p, o)]);
     expect(out.map((r) => r.statusCode)).toEqual([200, 200]);
-    expect(srv.hits).toHaveLength(1);
+    expect(downloads).toBe(1);
     const [row] = await rows();
     expect(await readFile(row.media_path)).toEqual(BYTES);
     expect(await readdir(dir)).toHaveLength(1);
