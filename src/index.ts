@@ -1,3 +1,6 @@
+import { createDeepSeek } from './agent/deepseek/client.js';
+import { makeReplanHandler } from './agent/turn.js';
+import { createPampaServers } from './backoffice/pampaservers/client.js';
 import { scheduleReplan, startReplanPoller } from './cases/queue.js';
 import { catchUp } from './conversations/catchup.js';
 import { ingestMessage } from './conversations/ingest.js';
@@ -44,9 +47,14 @@ await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);
 // Sin await: los webhooks entran mientras se pone al día; catchUp no lanza.
 void catchUp(deps);
-// shortcut: hasta que exista el agente (T4) la replanificación solo se loguea.
+// Cada replanificación vencida corre un turno del agente en sombra: propone un plan y lo guarda; no ejecuta ni envía nada.
 startReplanPoller({
   pool,
   intervalMs: 5_000,
-  handle: async (customerId, reason) => console.log(`Replanificación pendiente de agente: cliente ${customerId} (${reason})`),
+  handle: makeReplanHandler({
+    pool,
+    model: createDeepSeek({ apiKey: config.DEEPSEEK_API_KEY, model: config.DEEPSEEK_MODEL }),
+    backoffice: createPampaServers({ url: config.PAMPASERVERS_URL, apiKey: config.PAMPASERVERS_API_KEY }),
+    voicePath: new URL('../config/voice.md', import.meta.url).pathname,
+  }),
 });

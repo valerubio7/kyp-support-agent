@@ -8,6 +8,10 @@ const schema = z.object({
   WAHA_HMAC_KEY: z.string().min(1),
   WAHA_SESSION: z.string().min(1).default('default'),
   GROQ_API_KEY: z.string().min(1),
+  DEEPSEEK_API_KEY: z.string().min(1),
+  DEEPSEEK_MODEL: z.string().min(1).default('deepseek-flash'),
+  PAMPASERVERS_URL: z.string().url(),
+  PAMPASERVERS_API_KEY: z.string().min(1),
   MEDIA_DIR: z.string().min(1),
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().default(104857600),
 });
