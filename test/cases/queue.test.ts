@@ -155,3 +155,48 @@ describe('agrupado (S4)', () => {
     expect(await queue()).toHaveLength(1);
   });
 });
+
+describe('lease por clienta, no por lote (S4)', () => {
+  it('con turnos lentos y lease corto, un segundo poller nunca toma una clienta que el primero todavía va a procesar', async () => {
+    for (const id of [1, 2, 3]) await scheduleReplan(pool, id, 'customer', 0);
+    const handled: number[] = [];
+    const slow = async (id: number) => {
+      handled.push(id);
+      await sleep(250);
+    };
+    const opts = { leaseMs: 300, retryMs: 60_000 };
+    const first = pollReplans(pool, slow, 10, opts);
+    // El segundo poller entra cuando el lease del lote ya habría vencido para las últimas clientas.
+    await sleep(400);
+    const second = pollReplans(pool, slow, 10, opts);
+    await Promise.all([first, second]);
+    expect(handled.sort()).toEqual([1, 2, 3]);
+  });
+
+  it('si el handler terminó bien pero falla la confirmación, no se reprograma como si hubiera fallado el turno', async () => {
+    await scheduleReplan(pool, 1, 'customer', 0);
+    const logged: unknown[][] = [];
+    const orig = console.error;
+    console.error = (...a) => void logged.push(a);
+    let calls = 0;
+    try {
+      await pollReplans(
+        pool,
+        async () => {
+          calls++;
+          // Simula un corte de base justo después del turno: la confirmación falla.
+          await pool.query(`ALTER TABLE replan_queue RENAME TO replan_queue_off`);
+        },
+        10,
+        { leaseMs: 60_000, retryMs: 1 },
+        // Con la base todavía "caída", tomar la siguiente también falla: ese error lo atrapa y loguea startReplanPoller.
+      ).catch(() => {});
+    } finally {
+      console.error = orig;
+      await pool.query(`ALTER TABLE replan_queue_off RENAME TO replan_queue`);
+    }
+    expect(calls).toBe(1);
+    expect(JSON.stringify(logged)).not.toContain('Replanificación fallida');
+    expect(JSON.stringify(logged)).toContain('No se pudo confirmar');
+  });
+});
