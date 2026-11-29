@@ -1,0 +1,66 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://kyp:${POSTGRES_PASSWORD}@postgres:5432/kyp
+      PORT: "3000"
+      WAHA_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      WAHA_HMAC_KEY: ${WAHA_HMAC_KEY}
+      WAHA_SESSION: default
+      MEDIA_DIR: /data/media
+      MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-104857600}
+    volumes:
+      - media:/data/media
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-3000}:3000"
+
+  waha:
+    image: devlikeapro/waha
+    restart: unless-stopped
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY}
+      # Login del dashboard y de Swagger. Obligatorios: sin esto WAHA genera una contraseña al azar que solo aparece en los logs.
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:?definí WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?definí WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      # media.url se arma con esta base: tiene que ser alcanzable desde `app`.
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "true"
+      WAHA_API_DOWNLOAD_MEDIA: "true"
+      WHATSAPP_HOOK_URL: http://app:3000/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: message.any
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_HMAC_KEY}
+      WHATSAPP_HOOK_RETRIES_POLICY: exponential
+      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
+      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "15"
+    volumes:
+      - waha_sessions:/app/.sessions
+    # Solo loopback del servidor: para escanear el QR por túnel SSH. Nunca público.
+    ports:
+      - "127.0.0.1:${WAHA_PORT:-3001}:3000"
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kyp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: kyp
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kyp -d kyp"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
+  waha_sessions:
+  media:

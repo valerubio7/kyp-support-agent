@@ -1,0 +1,98 @@
+import type pg from 'pg';
+import type { InboundMessage } from '../messaging/port.js';
+import type { ConversationDeps } from './deps.js';
+import { MEDIA_URL_MISSING, saveMedia } from './media.js';
+
+export type IngestResult = 'stored' | 'duplicate' | 'discarded';
+
+function kindOf(m: InboundMessage): string {
+  if (!m.media) return 'text';
+  const mt = m.media.mimetype;
+  if (!mt) return m.media.announced ? 'other' : 'text';
+  if (mt.startsWith('image/')) return 'image';
+  if (mt.startsWith('audio/')) return 'audio';
+  if (mt.startsWith('application/')) return 'document';
+  return 'other';
+}
+
+function originOf(sender: InboundMessage['sender'], fromTeamContact: boolean): string {
+  switch (sender) {
+    case 'contact':
+      return fromTeamContact ? 'team' : 'customer';
+    case 'api':
+      return 'panel';
+    case 'own_phone':
+      return 'phone';
+  }
+}
+
+/** Clasifica y guarda un mensaje neutral recibido; idempotente por whatsapp_id. Reutilizable por la puesta al día (S6). */
+export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): Promise<IngestResult> {
+  const { pool } = deps;
+  if (m.chatKind !== 'direct') return 'discarded';
+
+  const dup = await pool.query('SELECT media_path, media_error FROM messages WHERE whatsapp_id = $1', [m.id]);
+  if (dup.rowCount) {
+    const { media_path, media_error } = dup.rows[0];
+    // Media pendiente (nunca bajada ni fallida): reintento por entrega repetida o puesta al día.
+    if (m.media?.ref && media_path === null && (media_error === null || media_error === MEDIA_URL_MISSING))
+      await saveMedia(deps, m, m.media.ref);
+    return 'duplicate';
+  }
+
+  const { phone, lid } = m.contact;
+
+  let customerId: number | null = null;
+  let teamContactId: number | null = null;
+  const teamContact = phone
+    ? (await pool.query('SELECT id FROM team_contacts WHERE phone = $1', [phone])).rows[0]
+    : undefined;
+  if (teamContact) {
+    teamContactId = teamContact.id;
+  } else {
+    const found = (
+      // Gana el customer del teléfono: así setear phone nunca choca con el UNIQUE.
+      await pool.query(
+        'SELECT id FROM customers WHERE phone = $1 OR whatsapp_lid = $2 ORDER BY (phone = $1) DESC NULLS LAST, id LIMIT 1',
+        [phone, lid],
+      )
+    ).rows[0];
+    if (found) {
+      customerId = found.id;
+      // shortcut: si el lid ya es de otro customer (creado antes de resolverse) no se fusionan; queda duplicada hasta que haga falta fusionar.
+      await pool.query(
+        `UPDATE customers SET phone = COALESCE(phone, $2),
+           whatsapp_lid = CASE WHEN whatsapp_lid IS NULL AND NOT EXISTS (SELECT 1 FROM customers WHERE whatsapp_lid = $3) THEN $3 ELSE whatsapp_lid END
+         WHERE id = $1`,
+        [customerId, phone, lid],
+      );
+    } else {
+      // ON CONFLICT: dos webhooks simultáneos de un customer nuevo no deben chocar con el UNIQUE.
+      const ins = await pool.query(
+        'INSERT INTO customers (phone, whatsapp_lid) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING id',
+        [phone, lid],
+      );
+      customerId =
+        ins.rows[0]?.id ??
+        (await pool.query('SELECT id FROM customers WHERE phone = $1 OR whatsapp_lid = $2 ORDER BY id LIMIT 1', [phone, lid]))
+          .rows[0].id;
+    }
+  }
+
+  const outbound = m.sender !== 'contact';
+  const origin = originOf(m.sender, !!teamContactId);
+  const r = await pool.query(
+    `INSERT INTO messages (whatsapp_id, customer_id, team_contact_id, direction, origin, kind, body, quoted_whatsapp_id,
+                           media_mimetype, media_filename, sent_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, $11)
+     ON CONFLICT (whatsapp_id) DO NOTHING`,
+    [
+      m.id, customerId, teamContactId, outbound ? 'outbound' : 'inbound', origin, kindOf(m), m.text,
+      m.quotedId, m.media?.mimetype ?? null, m.media?.filename ?? null, m.sentAt,
+    ],
+  );
+  if (!r.rowCount) return 'duplicate';
+  if (m.media?.ref) await saveMedia(deps, m, m.media.ref);
+  else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
+  return 'stored';
+}

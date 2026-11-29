@@ -1,0 +1,4 @@
+.atl/
+node_modules/
+.env
+coverage/
