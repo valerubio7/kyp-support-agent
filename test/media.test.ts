@@ -335,3 +335,25 @@ describe('media — guarda de origen y de ruta (regresión)', () => {
     }
   });
 });
+
+describe('downloadMedia — timeout a mitad del cuerpo, determinista (S7, S8)', () => {
+  it('cuerpo parcial y conexión colgada → rechaza por tiempo y no deja archivo', async () => {
+    const srv = createServer((_q, r) => {
+      r.writeHead(200, { 'content-type': 'image/jpeg' });
+      r.write('parcial');
+    }).listen(0);
+    await new Promise((ok) => srv.once('listening', ok));
+    const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+    const d = await mkdtemp(join(tmpdir(), 'kyp-timeout-'));
+    try {
+      await expect(
+        createWaha({ url, apiKey: 'k', mediaTimeoutMs: 300 }).downloadMedia(`${url}/f`, join(d, 'out.bin')),
+      ).rejects.toThrow(/tiempo/);
+      expect(await readdir(d)).toEqual([]);
+    } finally {
+      srv.closeAllConnections();
+      srv.close();
+      await rm(d, { recursive: true, force: true });
+    }
+  });
+});

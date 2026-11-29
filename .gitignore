@@ -1,5 +1,4 @@
 .atl/
 node_modules/
-dist/
 .env
 coverage/

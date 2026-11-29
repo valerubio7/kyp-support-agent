@@ -32,7 +32,7 @@ Cada proveedor vive detrás de un puerto propio; el núcleo nunca importa un SDK
 | `Modelo` | Turno de agente con herramientas de lectura y salida estructurada. API compatible con OpenAI, para poder cambiar de proveedor. |
 | `Transcripcion` | Audio → texto. |
 
-Stack: TypeScript en Node, Postgres, `pg-boss` para la cola, Fastify o Hono para la API, React + Vite para el panel, Zod para los esquemas compartidos (plan, pasos, payloads).
+Stack: TypeScript sobre Bun (runtime, instalación de dependencias y tests), Postgres, `pg-boss` para la cola, Fastify o Hono para la API, React + Vite para el panel, Zod para los esquemas compartidos (plan, pasos, payloads).
 
 Despliegue: servidor propio con Dokploy. Un `docker-compose` con `app`, `waha` y `postgres`, con volúmenes persistentes para la sesión de WAHA y para Postgres. WAHA se comunica con la app solo por la red interna; lo único expuesto (con dominio y TLS por Traefik) es el panel.
 
@@ -144,7 +144,7 @@ El diseño visual detallado se hace después de cerrar este modelo.
 
 ### Tomadas (28/11/2026)
 
-- Stack: TypeScript + Postgres.
+- Stack: TypeScript + Postgres, sobre Bun (pedido del 29/11/2026: "te pedi que uses bun, nada de node").
 - Hosting: servidor propio con Dokploy.
 - WhatsApp: WAHA propio, aceptando el riesgo de bloqueo del número. Queda aislado detrás de `Mensajeria` para poder pasar a la API oficial. **No se usa la conexión de WhatsApp de PampaServers** (confirmado después de leer su API): nuestros mensajes no van a aparecer en el chat `/tickets` del sistema.
 - PampaServers: se analiza a partir de su documentación, que se agrega al repo sin credenciales.

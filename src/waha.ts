@@ -44,10 +44,12 @@ export function createWaha({
       const tooBig = () => new Error(`media excede MEDIA_MAX_BYTES (${mediaMaxBytes})`);
       try {
         // El timeout cubre también la lectura del cuerpo. redirect:'error': un redirect podría sacar la clave de API hacia otro origen.
-        const res = await fetch(mediaUrl, { headers, redirect: 'error', signal: AbortSignal.timeout(mediaTimeoutMs) });
+        const signal = AbortSignal.timeout(mediaTimeoutMs);
+        const res = await fetch(mediaUrl, { headers, redirect: 'error', signal });
         if (!res.ok) throw new Error(`WAHA media respondió ${res.status}`);
         if (!res.body) throw new Error('WAHA media sin cuerpo');
-        if (Number(res.headers.get('content-length')) > mediaMaxBytes) {
+        const expected = Number(res.headers.get('content-length')) || undefined;
+        if (expected !== undefined && expected > mediaMaxBytes) {
           await res.body.cancel(); // libera la conexión: Bun la deja abierta si no se lee ni se cancela el cuerpo
           throw tooBig();
         }
@@ -59,6 +61,9 @@ export function createWaha({
           },
         });
         await pipeline(Readable.fromWeb(res.body as import("node:stream/web").ReadableStream), cap, createWriteStream(dest));
+        // Bun termina el stream "limpio" cuando el timeout aborta a mitad del cuerpo: sin esto el parcial quedaría como éxito.
+        if (signal.aborted) throw signal.reason;
+        if (expected !== undefined && seen !== expected) throw new Error(`media incompleta (${seen} de ${expected} bytes)`);
       } catch (err) {
         await rm(dest, { force: true });
         if ((err as Error).name === 'TimeoutError') throw new Error(`descarga de media excedió el tiempo (${mediaTimeoutMs} ms)`);
