@@ -56,3 +56,6 @@ Contexto: `docs/diseno-tecnico.md`, `odd/tasks/v0.1-ingesta.md` (specs S1–S8 q
   - sin la columna `media_ref`;
   - `phone` en lugar de `celular` en el diseño.
   Suite: 79/79 en dos corridas. El grep de S2 (sin distinguir mayúsculas) da vacío.
+- **L7** Revisión nativa de `178041d` (vs `b78c777`): **aprobada** (lineage `review-c0a744e7c0124d0f`). Dejó 2 advertencias de cobertura que no se corrigen ahora:
+  - con `hasMedia:false` y solo `filename`, se guarda como `text` con nombre de archivo. Es igual que antes del refactor;
+  - ningún test comprueba que la URL de lids use la sesión configurada.
