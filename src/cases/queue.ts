@@ -2,11 +2,11 @@ import type pg from 'pg';
 
 export type ReplanHandler = (customerId: number, reason: string) => Promise<void>;
 
-/** Programa (o reinicia) la replanificación de la clienta: una fila por clienta, vence en `delayMs`. Persistida en Postgres: sobrevive a reinicios. */
+/** Programa (o reinicia; con escrituras simultáneas gana la espera más larga) la replanificación de la clienta: una fila por clienta, vence en `delayMs`. Persistida en Postgres: sobrevive a reinicios. */
 export async function scheduleReplan(pool: pg.Pool, customerId: number | string, reason: string, delayMs = 90_000): Promise<void> {
   await pool.query(
     `INSERT INTO replan_queue (customer_id, due_at, reason) VALUES ($1, now() + $2 * interval '1 millisecond', $3)
-     ON CONFLICT (customer_id) DO UPDATE SET due_at = EXCLUDED.due_at, reason = EXCLUDED.reason`,
+     ON CONFLICT (customer_id) DO UPDATE SET due_at = GREATEST(replan_queue.due_at, EXCLUDED.due_at), reason = EXCLUDED.reason`,
     [customerId, delayMs, reason],
   );
 }

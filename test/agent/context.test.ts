@@ -91,6 +91,35 @@ describe('contexto del turno (S5)', () => {
     expect(txt).toContain('foto 1'); // el texto de las omitidas queda
   });
 
+  it('ninguna imagen queda fuera de los marcadores BEGIN/END, ni el wants_now del plan anterior', async () => {
+    for (let i = 1; i <= 3; i++) {
+      const p = join(dir, `f${i}.jpg`);
+      await writeFile(p, `b${i}`);
+      await addMessage(pool, 1, { kind: 'image', body: `foto ${i}`, media_path: p, media_mimetype: 'image/jpeg' });
+    }
+    const mid = await addMessage(pool, 1, { body: 'hola' });
+    const k = await getOrOpenCase(pool, 1);
+    await savePlan(pool, k.id, { wants_now: 'WANTS DE LA CLIENTA', steps: [{ type: 'customer_message', text: 'ok' }], panel_questions: [] }, mid);
+    const { c, parts } = await userParts();
+    const nonce = /BEGIN_DATOS_(\w+)/.exec(c.system)![1]!;
+    let open = false;
+    let images = 0;
+    let wantsInside = false;
+    for (const p of parts) {
+      if (p.type === 'image') {
+        images++;
+        expect(open).toBe(true);
+        continue;
+      }
+      for (const t of p.text.matchAll(new RegExp(`(BEGIN|END)_DATOS_${nonce}`, 'g'))) open = t[1] === 'BEGIN';
+      // el texto libre de la clienta tiene que quedar con el último marcador visto = BEGIN
+      if (p.text.includes('WANTS DE LA CLIENTA')) wantsInside = p.text.lastIndexOf(`BEGIN_DATOS_${nonce}`) < p.text.indexOf('WANTS DE LA CLIENTA') && p.text.indexOf('WANTS DE LA CLIENTA') < p.text.indexOf(`END_DATOS_${nonce}`, p.text.indexOf('WANTS DE LA CLIENTA'));
+    }
+    expect(images).toBe(3);
+    expect(open).toBe(false);
+    expect(wantsInside).toBe(true);
+  });
+
   it('imagen cuyo archivo no existe: se avisa en el texto y el contexto se arma igual', async () => {
     await addMessage(pool, 1, { kind: 'image', media_path: join(dir, 'nope.jpg'), media_mimetype: 'image/jpeg' });
     const { parts, txt } = await userParts();

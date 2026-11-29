@@ -6,14 +6,15 @@ import type { ToolDef } from './port.js';
 export const MAX_TOOL_ITERATIONS = 6;
 
 // Solo lecturas (diseño §1): no hay ninguna herramienta que escriba en PampaServers ni que envíe mensajes.
-const byId = z.strictObject({ id: z.string().min(1) });
+// Los ids van al path de la URL: solo este alfabeto (rechaza ".", "..", "/", "?", "%", etc.).
+const byId = z.strictObject({ id: z.string().regex(/^[A-Za-z0-9_-]+$/, 'id inválido: solo letras, dígitos, _ y -') });
 interface Tool { name: string; description: string; args: z.ZodType; props: Record<string, string>; run: (b: Backoffice, a: any) => Promise<unknown> }
 const tools: Tool[] = [
   { name: 'get_customer_profile', description: 'Ficha consolidada de la clienta en PampaServers: cuenta corriente, pedidos, bolsas, créditos.', args: byId, props: { id: 'ID de la clienta en PampaServers (customers.backoffice_id)' }, run: (b, a) => b.customerProfile(a.id) },
   { name: 'get_group', description: 'Detalle de una bolsa (grupo) con sus pedidos, totales y estado de despacho.', args: byId, props: { id: 'ID de la bolsa' }, run: (b, a) => b.group(a.id) },
   { name: 'get_order', description: 'Detalle de un pedido: ítems, descuentos, totales y pagos.', args: byId, props: { id: 'ID del pedido' }, run: (b, a) => b.order(a.id) },
   { name: 'get_company_info', description: 'Datos de la empresa: cuentas bancarias, compra mínima y políticas.', args: z.strictObject({}), props: {}, run: (b) => b.companyInfo() },
-  { name: 'get_agent_status', description: 'Estado del agente para un teléfono: automatic o manual (y el motivo).', args: z.strictObject({ phone: z.string().min(1) }), props: { phone: 'Teléfono de la clienta' }, run: (b, a) => b.agentStatus(a.phone) },
+  { name: 'get_agent_status', description: 'Estado del agente para un teléfono: automatic o manual (y el motivo).', args: z.strictObject({ phone: z.string().regex(/^\+?\d+$/, 'teléfono inválido: solo dígitos') }), props: { phone: 'Teléfono de la clienta' }, run: (b, a) => b.agentStatus(a.phone) },
 ];
 
 export const toolDefs: ToolDef[] = tools.map((t) => ({

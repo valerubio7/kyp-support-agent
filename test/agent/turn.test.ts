@@ -160,6 +160,23 @@ describe('turno del agente (S5)', () => {
     expect(await rows('SELECT id FROM plans')).toHaveLength(1);
   });
 
+  it.each([
+    ['el modelo falla', () => [new Error('DeepSeek respondió 500')]],
+    ['JSON inválido dos veces', () => [{ text: 'no es json' }, { text: '{rota' }]],
+    ['plan inválido dos veces', () => [{ text: plan({ steps: [{ type: 'teleport' }] }) }, { text: plan({ steps: [{ type: 'teleport' }] }) }]],
+  ])('falla (%s): plans, steps y current_plan_id quedan idénticos', async (_n, script) => {
+    await run(scriptedModel([{ text: plan() }]));
+    const snap = async () => ({
+      plans: await rows('SELECT * FROM plans ORDER BY id'),
+      steps: await rows('SELECT * FROM steps ORDER BY id'),
+      current: (await theCase()).current_plan_id,
+    });
+    const before = await snap();
+    await run(scriptedModel(script() as never));
+    expect(await snap()).toEqual(before);
+    expect((await theCase()).status).toBe('needs_answer');
+  });
+
   it('segundo turno: plan v2 inmutable, el v1 sigue ahí y el modelo ve el plan vigente', async () => {
     await run(scriptedModel([{ text: plan() }]));
     const model = scriptedModel([{ text: plan({ wants_now: 'ahora despachar' }) }]);

@@ -41,6 +41,15 @@ describe('agrupado (S4)', () => {
     expect(rows[0].reason).toBe('phone');
   });
 
+  it('20 schedules simultáneos con esperas crecientes: una fila y due_at es el máximo', async () => {
+    const delays = Array.from({ length: 20 }, (_, i) => 10_000 + i * 1_000);
+    await Promise.all([...delays].reverse().map((d) => scheduleReplan(pool, 1, `r${d}`, d)));
+    const rows = await queue();
+    expect(rows).toHaveLength(1);
+    expect(Number(rows[0].secs)).toBeGreaterThan(28);
+    expect(Number(rows[0].secs)).toBeLessThanOrEqual(29);
+  });
+
   it('pollReplans: atiende solo las vencidas, las saca de la cola y pasa clienta y motivo', async () => {
     await scheduleReplan(pool, 1, 'customer', -1_000);
     await scheduleReplan(pool, 2, 'phone', -1_000);
