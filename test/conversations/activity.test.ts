@@ -41,7 +41,7 @@ const m = (id: string, over: Partial<InboundMessage> = {}): InboundMessage => ({
   sender: 'contact',
   text: 'hola',
   quotedId: null,
-  sentAt: new Date(1700000000_000),
+  sentAt: new Date(Date.now() - 60_000), // reciente: solo lo reciente dispara al agente
   media: null,
   ...over,
 });
@@ -119,5 +119,18 @@ describe('actividad de la clienta (S4)', () => {
     calls = [];
     await run();
     expect(calls).toEqual([]);
+  });
+});
+
+describe('antigüedad de la actividad (S4)', () => {
+  it('un mensaje de hace más de 24 h se guarda pero no dispara al agente (p. ej. historial de la puesta al día)', async () => {
+    const old = new Date(Date.now() - 25 * 3600_000);
+    expect(await ingestMessage(deps(), m('viejo', { sentAt: old }))).toBe('stored');
+    expect(calls).toEqual([]);
+  });
+
+  it('uno de hace menos de 24 h sí dispara', async () => {
+    await ingestMessage(deps(), m('reciente', { sentAt: new Date(Date.now() - 23 * 3600_000) }));
+    expect(calls).toEqual([[1, 'customer']]);
   });
 });
