@@ -18,16 +18,31 @@ function withQuestionSteps(plan: Plan): Plan {
   return { ...plan, steps: [...extra, ...plan.steps] };
 }
 
-function parsePlan(text: string, facts: ThreadFacts) {
+async function checkPlan(pool: pg.Pool, customerId: number, text: string): Promise<{ ok: true; plan: Plan } | { ok: false; errors: string[] }> {
   const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  let json: unknown;
   try {
-    const r = validatePlan(JSON.parse(body));
-    if (!r.ok) return r;
-    const errors = threadErrors(r.plan.steps, facts);
-    return errors.length ? { ok: false as const, errors } : r;
+    json = JSON.parse(body);
   } catch {
-    return { ok: false as const, errors: ['La respuesta no es un JSON válido: devolvé solo el objeto JSON.'] };
+    return { ok: false, errors: ['La respuesta no es un JSON válido: devolvé solo el objeto JSON.'] };
   }
+  const r = validatePlan(json);
+  if (!r.ok) return r;
+  // Fuera del try del JSON: si estas consultas lanzan, el turno falla con su error real (no "JSON inválido").
+  const facts: ThreadFacts = {
+    messageIds: new Set((await pool.query<{ id: string }>('SELECT id FROM messages WHERE customer_id = $1', [customerId])).rows.map((m) => String(m.id))),
+    teamContacts: (await pool.query<{ name: string; phone: string }>('SELECT name, phone FROM team_contacts')).rows,
+    pendingQuestion:
+      (
+        await pool.query(
+          `SELECT 1 FROM cases c JOIN steps s ON s.plan_id = c.current_plan_id
+            WHERE c.customer_id = $1 AND c.status <> 'resolved' AND s.type IN ('panel_question', 'team_message') AND s.status <> 'done' LIMIT 1`,
+          [customerId],
+        )
+      ).rowCount! > 0,
+  };
+  const errors = threadErrors(r.plan, facts);
+  return errors.length ? { ok: false, errors } : r;
 }
 
 /**
@@ -37,10 +52,6 @@ function parsePlan(text: string, facts: ThreadFacts) {
 export async function runAgentTurn({ pool, model, backoffice, voicePath }: TurnDeps, customerId: number): Promise<void> {
   try {
     const ctx = await buildContext({ pool, backoffice, voicePath }, customerId);
-    const facts: ThreadFacts = {
-      messageIds: new Set((await pool.query<{ id: string }>('SELECT id FROM messages WHERE customer_id = $1', [customerId])).rows.map((r) => String(r.id))),
-      teamContacts: (await pool.query<{ name: string; phone: string }>('SELECT name, phone FROM team_contacts')).rows,
-    };
     const runTool = createToolRunner(backoffice);
     const messages: ChatMessage[] = [...ctx.messages];
     let rounds = 0;
@@ -57,7 +68,7 @@ export async function runAgentTurn({ pool, model, backoffice, voicePath }: TurnD
         messages.push({ role: 'assistant', toolCalls: reply.toolCalls });
         for (const c of reply.toolCalls) messages.push({ role: 'tool', toolCallId: c.id, content: await runTool(c.name, c.args) });
       }
-      const r = parsePlan(text, facts);
+      const r = await checkPlan(pool, customerId, text);
       if (r.ok) {
         const k = await getOrOpenCase(pool, customerId);
         await savePlan(pool, k.id, withQuestionSteps(r.plan), ctx.lastMessageId);

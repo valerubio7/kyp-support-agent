@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { validatePlan } from '../../src/cases/plan.js';
+import { threadErrors } from '../../src/cases/plan-rules.js';
 
 const plan = (steps: unknown[], over: Record<string, unknown> = {}) => ({ wants_now: 'cobrar', steps, panel_questions: [], ...over });
 const msg = { type: 'customer_message', text: 'hola' };
@@ -102,20 +103,29 @@ describe('validatePlan (S3)', () => {
     });
   });
 
-  describe('S8: esperar al equipo exige una pregunta', () => {
+  describe('S8: esperar al equipo exige una pregunta (threadErrors)', () => {
     const waitTeam = { type: 'wait', wait_for: 'team', reason: 'respuesta' };
+    const facts = (pendingQuestion = false) => ({ messageIds: new Set<string>(), teamContacts: [{ name: 'Ana', phone: '1' }], pendingQuestion });
+    const check = (steps: unknown[], over: Record<string, unknown> = {}, pending = false) => {
+      const r = validatePlan(plan(steps, over));
+      if (!r.ok) throw new Error(r.errors.join('|'));
+      return threadErrors(r.plan, facts(pending));
+    };
     it('wait team sin panel_question ni team_message → inválido', () => {
-      expect(errors(plan([msg, waitTeam])).join(' ')).toContain('Paso 2: esperar al equipo sin preguntarle nada: agregá la pregunta al panel');
+      expect(check([msg, waitTeam]).join(' ')).toContain('Paso 2: esperar al equipo sin preguntarle nada: agregá la pregunta al panel');
     });
     it.each([
       ['panel_question', [{ type: 'panel_question', question: '¿está armado?' }, msg, waitTeam], {}],
       ['team_message', [{ type: 'team_message', to: 'Ana', text: '¿está armado?' }, msg, waitTeam], {}],
       ['panel_questions', [msg, waitTeam], { panel_questions: [{ question: '¿está armado?' }] }],
     ])('wait team con %s → válido', (_n, steps, over) => {
-      expect(validatePlan(plan(steps as unknown[], over)).ok).toBe(true);
+      expect(check(steps as unknown[], over)).toEqual([]);
+    });
+    it('wait team sin pregunta nueva pero con una pendiente del plan anterior → válido', () => {
+      expect(check([msg, waitTeam], {}, true)).toEqual([]);
     });
     it('wait customer no necesita pregunta', () => {
-      expect(validatePlan(plan([msg, wait])).ok).toBe(true);
+      expect(check([msg, wait])).toEqual([]);
     });
   });
 
@@ -132,6 +142,16 @@ describe('validatePlan (S3)', () => {
     const accept = ['salió el viernes 27', 'ya la pasamos a despacho', 'ya la pasamos a despacho hoy', 'hoy la pasamos a despacho', 'salió ayer', 'salió hace 2 días', 'Se despachó el martes', 'mañana te confirmo', 'mañana te confirmo si sale', 'seguía pendiente tu pago', 'te voy a guiar', 'tu pedido ya salió el viernes 27 💕'];
     it.each(accept)('acepta %j', (t) => {
       expect(validatePlan(say(t)).ok).toBe(true);
+    });
+  });
+
+  describe('S8 ítem 2: pasado fechado vs promesa ambigua (primera persona del plural)', () => {
+    const say = (text: string) => plan([{ type: 'customer_message', text }]);
+    it.each(['lo despachamos el viernes 27', 'la mandamos el lunes 24 por correo', 'te lo enviamos ayer', 'lo despachamos el 27/11', 'te lo mandamos anteayer', 'lo despachamos la semana pasada', 'lo despachamos hace 3 días'])('acepta %j', (t) => {
+      expect(validatePlan(say(t)).ok).toBe(true);
+    });
+    it.each(['despachamos el martes', 'te lo mandamos el lunes', 'despachamos el 15', 'lo mandamos mañana', 'despachamos en 2 días'])('rechaza %j', (t) => {
+      expect(errors(say(t)).join(' ')).toMatch(/Paso 1/);
     });
   });
 });

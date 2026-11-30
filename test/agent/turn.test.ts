@@ -257,4 +257,44 @@ describe('turno del agente (S5)', () => {
       expect((await theCase()).status).toBe('to_review');
     });
   });
+
+  describe('S8: esperar al equipo en una replanificación', () => {
+    const waitOnly = plan({ steps: [{ type: 'customer_message', text: 'sigo averiguando' }, { type: 'wait', wait_for: 'team', reason: 'respuesta' }] });
+    const asking = plan({ steps: [{ type: 'panel_question', question: '¿video?' }, { type: 'customer_message', text: 'lo consulto' }, { type: 'wait', wait_for: 'team', reason: 'respuesta' }] });
+    it('sin pregunta previa, wait team sin pregunta → rechazado (reintento y needs_answer)', async () => {
+      const model = scriptedModel([{ text: waitOnly }, { text: waitOnly }]);
+      await run(model);
+      expect(model.calls).toHaveLength(2);
+      expect((await theCase()).status).toBe('needs_answer');
+      expect((await theCase()).pending_reason).toContain('esperar al equipo sin preguntarle nada');
+    });
+    it('con un panel_question pendiente en el plan vigente, el plan nuevo puede esperar al equipo sin repetirla', async () => {
+      await run(scriptedModel([{ text: asking }]));
+      await run(scriptedModel([{ text: waitOnly }]));
+      expect(await rows('SELECT version FROM plans')).toHaveLength(2);
+    });
+    it('si la pregunta del plan vigente ya está done, no cuenta', async () => {
+      await run(scriptedModel([{ text: asking }]));
+      await pool.query(`UPDATE steps SET status = 'done' WHERE type = 'panel_question'`);
+      await run(scriptedModel([{ text: waitOnly }, { text: waitOnly }]));
+      expect(await rows('SELECT version FROM plans')).toHaveLength(1);
+    });
+  });
+
+  it('una excepción en las validaciones con la base NO se informa como JSON inválido', async () => {
+    const orig = pool.query.bind(pool);
+    (pool as unknown as { query: unknown }).query = (sql: unknown, ...a: unknown[]) =>
+      typeof sql === 'string' && sql.includes('SELECT name, phone FROM team_contacts') ? Promise.reject(new Error('base caída')) : (orig as (...x: unknown[]) => unknown)(sql, ...a);
+    const model = scriptedModel([{ text: plan() }, { text: plan() }]);
+    try {
+      await run(model);
+    } finally {
+      (pool as unknown as { query: unknown }).query = orig;
+    }
+    expect(model.calls).toHaveLength(1);
+    const c = await theCase();
+    expect(c.status).toBe('needs_answer');
+    expect(c.pending_reason).toContain('base caída');
+    expect(c.pending_reason).not.toContain('JSON');
+  });
 });
