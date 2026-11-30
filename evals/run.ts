@@ -39,7 +39,10 @@ async function storedPlan(pool: pg.Pool, customerId: number): Promise<StoredPlan
   return { status: k.status, steps };
 }
 
-async function runFixture(pool: pg.Pool, model: ReturnType<typeof createDeepSeek>, f: Fixture) {
+async function runFixture(pool: pg.Pool, base: ReturnType<typeof createDeepSeek>, f: Fixture) {
+  // Solo para diagnóstico de las evals: guarda las respuestas de texto crudas del modelo (el plan, válido o rechazado).
+  const raw: string[] = [];
+  const model: typeof base = { complete: async (i) => { const r = await base.complete(i); if ('text' in r) raw.push(r.text); return r; } };
   const customerId = (await pool.query('INSERT INTO customers (phone, name) VALUES ($1,$2) RETURNING id', [f.phone, f.backoffice.customer.name])).rows[0].id as number;
   const backoffice = fakeBackoffice(f.backoffice);
   const fails: string[] = [];
@@ -54,6 +57,7 @@ async function runFixture(pool: pg.Pool, model: ReturnType<typeof createDeepSeek
   // pending_reason solo tiene valor tras un turno fallido: savePlan lo pone en NULL al guardar un plan.
   const reason = (await pool.query('SELECT pending_reason FROM cases WHERE customer_id = $1', [customerId])).rows[0]?.pending_reason;
   if (reason) fails.push(`el turno falló: ${reason}`);
+  if (reason) summaries.push(raw.map((t, i) => `respuesta cruda del modelo #${i + 1}:\n${t}`).join('\n'));
   return { fails, summary: summaries.join('\n') };
 }
 
