@@ -15,7 +15,6 @@ describe('validatePlan (S3)', () => {
   it('acepta un plan válido con todos los tipos y devuelve el plan tipado', () => {
     const input = plan(
       [
-        { type: 'team_message', to: 'Ana', text: 'está armado?' },
         { type: 'panel_question', question: '¿cuenta?', options: ['a', 'b'] },
         pay,
         { type: 'manual', action: 'dispatch', group_id: 'g1' },
@@ -29,6 +28,10 @@ describe('validatePlan (S3)', () => {
     const r = validatePlan(input);
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.plan).toEqual(input);
+  });
+
+  it('acepta team_message (sin consulta al panel)', () => {
+    expect(validatePlan(plan([{ type: 'team_message', to: 'Ana', text: 'está armado?' }, msg, wait])).ok).toBe(true);
   });
 
   it('rechaza un tipo de paso desconocido', () => {
@@ -69,5 +72,54 @@ describe('validatePlan (S3)', () => {
     const e = errors(plan([{ type: 'borrar_todo' }, { ...pay, amount: -1 }]));
     expect(e.length).toBeGreaterThanOrEqual(2);
     expect(e.every((x) => typeof x === 'string' && x.length > 0)).toBe(true);
+  });
+
+  describe('S8 ítem 2: sin guía ni plazo de despacho en el mensaje a la clienta', () => {
+    const say = (text: string) => plan([{ type: 'customer_message', text }]);
+    it.each(['te pasamos la guía en cuanto salga', 'en breve se despacha', 'sale mañana', 'sale el lunes', 'despachamos el martes'])('rechaza %j', (t) => {
+      expect(errors(say(t)).join(' ')).toMatch(/Paso 1/);
+    });
+    it.each(['ya la pasamos a despacho', 'listo, ya cargué tu pago 💕', 'te aviso apenas lo confirme'])('acepta %j', (t) => {
+      expect(validatePlan(say(t)).ok).toBe(true);
+    });
+    it('solo mira los mensajes a la clienta', () => {
+      expect(validatePlan(plan([{ type: 'team_message', to: 'Ana', text: 'sale mañana?' }])).ok).toBe(true);
+    });
+  });
+
+  describe('S8 ítem 3: una sola consulta (panel primero)', () => {
+    const q = { type: 'panel_question', question: '¿video?' };
+    const tm = { type: 'team_message', to: 'Ana', text: '¿hay video?' };
+    it('panel_question + team_message en el mismo plan → inválido', () => {
+      expect(errors(plan([q, tm])).join(' ')).toContain('panel');
+    });
+    it('panel_questions (respaldo) + team_message → inválido', () => {
+      expect(errors(plan([tm], { panel_questions: [{ question: '¿video?' }] })).join(' ')).toContain('panel');
+    });
+    it('solo uno de los dos es válido', () => {
+      expect(validatePlan(plan([q])).ok).toBe(true);
+      expect(validatePlan(plan([tm])).ok).toBe(true);
+    });
+  });
+
+  describe('S8: esperar al equipo exige una pregunta', () => {
+    const waitTeam = { type: 'wait', wait_for: 'team', reason: 'respuesta' };
+    it('wait team sin panel_question ni team_message → inválido', () => {
+      expect(errors(plan([msg, waitTeam])).join(' ')).toContain('Paso 2: esperar al equipo sin preguntarle nada: agregá la pregunta al panel');
+    });
+    it.each([
+      ['panel_question', [{ type: 'panel_question', question: '¿está armado?' }, msg, waitTeam], {}],
+      ['team_message', [{ type: 'team_message', to: 'Ana', text: '¿está armado?' }, msg, waitTeam], {}],
+      ['panel_questions', [msg, waitTeam], { panel_questions: [{ question: '¿está armado?' }] }],
+    ])('wait team con %s → válido', (_n, steps, over) => {
+      expect(validatePlan(plan(steps as unknown[], over)).ok).toBe(true);
+    });
+    it('wait customer no necesita pregunta', () => {
+      expect(validatePlan(plan([msg, wait])).ok).toBe(true);
+    });
+  });
+
+  it.each(['salió el viernes 27', 'se despachó el 27/11', 'tu pedido ya salió el viernes 27 💕'])('S8: fecha pasada de despacho %j es válida', (t) => {
+    expect(validatePlan(plan([{ type: 'customer_message', text: t }])).ok).toBe(true);
   });
 });

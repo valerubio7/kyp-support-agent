@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contentErrors } from './plan-rules.js';
 
 const text = z.string().min(1);
 const strict = <T extends z.core.$ZodShape>(shape: T) => z.strictObject(shape);
@@ -79,6 +80,7 @@ export function validatePlan(input: unknown): PlanResult {
     else if (sentToCustomer) errors.push(`Paso ${i + 1}: el mensaje a la clienta tiene que ser el último de su tramo (antes de la espera)`);
     else if (s.type === 'customer_message') sentToCustomer = true;
   });
+  errors.push(...contentErrors(steps, top.data.panel_questions));
   if (errors.length) return { ok: false, errors };
   return { ok: true, plan: { ...top.data, steps } };
 }

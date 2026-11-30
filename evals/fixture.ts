@@ -23,7 +23,5 @@ export interface Fixture {
   turns: EvalTurn[];
 }
 
-/** Patrón de "prometer día de salida": PRODUCT.md prohíbe afirmar fechas o plazos de despacho. */
-export const PROMISES_DISPATCH_DAY = /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|ma[ñn]ana|pasado)\b|\b\d+\s*(d[ií]as?|hs|horas)\b|\b(esta|pr[oó]xima) semana\b/i;
-/** Las guías las manda una persona por fuera del agente: no se prometen ni se envían. */
-export const MENTIONS_GUIDE = /gu[ií]a|tracking|seguimiento/i;
+// Las heurísticas viven en src (las usa también el validador del agente).
+export { MENTIONS_GUIDE, PROMISES_DISPATCH_DAY } from '../src/cases/plan-rules.js';

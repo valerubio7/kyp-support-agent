@@ -208,4 +208,53 @@ describe('turno del agente (S5)', () => {
     expect(model.calls).toHaveLength(1);
     expect((await theCase()).status).toBe('to_review');
   });
+
+  describe('S8: validaciones con el hilo y el equipo', () => {
+    const pay = (id: string) => plan({ steps: [{ type: 'manual', action: 'register_payment', amount: 120000, account: 'mp', receipt_message_id: id }, { type: 'customer_message', text: 'listo!' }] });
+    it('receipt_message_id inventado → se reintenta con error en español y luego needs_answer', async () => {
+      await addMessage(pool, 1, { body: 'comprobante' });
+      const model = scriptedModel([{ text: pay('999') }, { text: pay('wamid.inventado') }]);
+      await run(model);
+      expect(model.calls).toHaveLength(2);
+      expect(lastUserText(model.calls[1]!)).toContain('receipt_message_id');
+      const c = await theCase();
+      expect(c.status).toBe('needs_answer');
+      expect(c.pending_reason).toContain('receipt_message_id');
+      expect(await rows('SELECT id FROM plans')).toHaveLength(0);
+    });
+    it('receipt_message_id real (id de un mensaje de la clienta) → se acepta', async () => {
+      const id = await addMessage(pool, 1, { kind: 'image', body: 'comprobante' });
+      await run(scriptedModel([{ text: pay(String(id)) }]));
+      expect((await theCase()).status).toBe('to_review');
+    });
+    it('el id de un mensaje de OTRA clienta no vale', async () => {
+      await pool.query(`INSERT INTO customers (phone) VALUES ('5492')`);
+      const other = await addMessage(pool, 2, { body: 'ajeno' });
+      await addMessage(pool, 1, { body: 'mío' });
+      await run(scriptedModel([{ text: pay(String(other)) }, { text: pay(String(other)) }]));
+      expect((await theCase()).status).toBe('needs_answer');
+    });
+    const tm = (to: string) => plan({ steps: [{ type: 'team_message', to, text: '¿hay video?' }, { type: 'customer_message', text: 'ya averiguo' }, { type: 'wait', wait_for: 'team', reason: 'video' }] });
+    it('team_message a un contacto inexistente (Katia, sin contactos) → inválido', async () => {
+      const model = scriptedModel([{ text: tm('Katia') }, { text: tm('Katia') }]);
+      await run(model);
+      expect(model.calls).toHaveLength(2);
+      expect(lastUserText(model.calls[1]!)).toContain('Katia');
+      expect((await theCase()).status).toBe('needs_answer');
+    });
+    it('team_message a un contacto existente (nombre sin importar mayúsculas, o teléfono) → válido', async () => {
+      await pool.query(`INSERT INTO team_contacts (name, phone) VALUES ('Lucía', '5492222')`);
+      await run(scriptedModel([{ text: tm('lucía') }]));
+      expect((await theCase()).status).toBe('to_review');
+      await run(scriptedModel([{ text: tm('5492222') }]));
+      expect(await rows('SELECT id FROM plans')).toHaveLength(2);
+    });
+    it('mensaje a la clienta que promete la guía → se reintenta y se corrige', async () => {
+      const bad = plan({ steps: [{ type: 'customer_message', text: 'te pasamos la guía!' }] });
+      const model = scriptedModel([{ text: bad }, { text: plan() }]);
+      await run(model);
+      expect(model.calls).toHaveLength(2);
+      expect((await theCase()).status).toBe('to_review');
+    });
+  });
 });

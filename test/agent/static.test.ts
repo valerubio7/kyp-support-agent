@@ -13,7 +13,7 @@ describe('src/agent no escribe ni envía (S5)', () => {
 
   it.each(sources)('%s importa solo puertos y lecturas permitidas', (_name, src) => {
     const imports = [...src.matchAll(/(?:from|import)\s+['"]([^'"]+)['"]/g)].map((m) => m[1]!);
-    const allowed = /^(node:fs|node:fs\/promises|node:path|node:crypto|pg|zod|\.\/|\.\.\/port\.js|\.\.\/\.\.\/backoffice\/port\.js|\.\.\/backoffice\/(port|link)\.js|\.\.\/cases\/(plan|repo|queue)\.js)/;
+    const allowed = /^(node:fs|node:fs\/promises|node:path|node:crypto|pg|zod|\.\/|\.\.\/port\.js|\.\.\/\.\.\/backoffice\/port\.js|\.\.\/backoffice\/(port|link)\.js|\.\.\/cases\/(plan|plan-rules|repo|queue)\.js)/;
     for (const i of imports) expect(`${i} ${allowed.test(i)}`).toBe(`${i} true`);
     expect(imports.some((i) => /messaging|waha|pampaservers|conversations/.test(i))).toBe(false);
   });

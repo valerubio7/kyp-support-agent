@@ -2,6 +2,7 @@ import type pg from 'pg';
 import type { Backoffice } from '../backoffice/port.js';
 import type { ReplanHandler } from '../cases/queue.js';
 import { validatePlan, type Plan } from '../cases/plan.js';
+import { threadErrors, type ThreadFacts } from '../cases/plan-rules.js';
 import { getOrOpenCase, savePlan, setCaseStatus } from '../cases/repo.js';
 import { buildContext } from './context.js';
 import type { ChatMessage, ChatModel } from './port.js';
@@ -17,10 +18,13 @@ function withQuestionSteps(plan: Plan): Plan {
   return { ...plan, steps: [...extra, ...plan.steps] };
 }
 
-function parsePlan(text: string) {
+function parsePlan(text: string, facts: ThreadFacts) {
   const body = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   try {
-    return validatePlan(JSON.parse(body));
+    const r = validatePlan(JSON.parse(body));
+    if (!r.ok) return r;
+    const errors = threadErrors(r.plan.steps, facts);
+    return errors.length ? { ok: false as const, errors } : r;
   } catch {
     return { ok: false as const, errors: ['La respuesta no es un JSON válido: devolvé solo el objeto JSON.'] };
   }
@@ -33,6 +37,10 @@ function parsePlan(text: string) {
 export async function runAgentTurn({ pool, model, backoffice, voicePath }: TurnDeps, customerId: number): Promise<void> {
   try {
     const ctx = await buildContext({ pool, backoffice, voicePath }, customerId);
+    const facts: ThreadFacts = {
+      messageIds: new Set((await pool.query<{ id: string }>('SELECT id FROM messages WHERE customer_id = $1', [customerId])).rows.map((r) => String(r.id))),
+      teamContacts: (await pool.query<{ name: string; phone: string }>('SELECT name, phone FROM team_contacts')).rows,
+    };
     const runTool = createToolRunner(backoffice);
     const messages: ChatMessage[] = [...ctx.messages];
     let rounds = 0;
@@ -49,7 +57,7 @@ export async function runAgentTurn({ pool, model, backoffice, voicePath }: TurnD
         messages.push({ role: 'assistant', toolCalls: reply.toolCalls });
         for (const c of reply.toolCalls) messages.push({ role: 'tool', toolCallId: c.id, content: await runTool(c.name, c.args) });
       }
-      const r = parsePlan(text);
+      const r = parsePlan(text, facts);
       if (r.ok) {
         const k = await getOrOpenCase(pool, customerId);
         await savePlan(pool, k.id, withQuestionSteps(r.plan), ctx.lastMessageId);
