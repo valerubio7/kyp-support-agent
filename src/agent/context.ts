@@ -29,7 +29,7 @@ Pasos permitidos (campo "type"; no existe ningún otro tipo ni acción):
 - { "type": "backoffice_change", "action": "update_shipping", "fields": { "campo": "valor" } }
 - { "type": "backoffice_change", "action": "create_ticket", "ticket_type": "...", "summary": "..." }
 Orden: los pasos corren en el orden en que los escribís. Primero los que hacen algo (manual, backoffice_change, team_message), después, como último paso de su tramo, el customer_message, y recién después el wait. Después de un customer_message solo puede venir un wait (o el fin del plan).
-Sin campos extra. Si hay dudas para quien atiende el panel, ponelas en "panel_questions".`;
+Sin campos extra. Las preguntas para quien atiende el panel van en un solo lugar: como pasos "panel_question" (no las repitas en "panel_questions"). "panel_questions" es solo un respaldo heredado: dejalo vacío ([]) si ya usaste pasos "panel_question".`;
 
 /** null = no disponible; 'big' = supera MAX_IMAGE_BYTES (se mide con stat antes de leer). */
 async function image(path: string, mimetype: string | null): Promise<Part | null | 'big'> {

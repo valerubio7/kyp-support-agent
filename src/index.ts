@@ -2,7 +2,7 @@ import { createDeepSeek } from './agent/deepseek/client.js';
 import { makeReplanHandler } from './agent/turn.js';
 import { createPampaServers } from './backoffice/pampaservers/client.js';
 import { scheduleReplan, startReplanPoller } from './cases/queue.js';
-import { catchUp } from './conversations/catchup.js';
+import { catchUpWithRetry } from './conversations/catchup.js';
 import { ingestMessage } from './conversations/ingest.js';
 import { createWaha } from './messaging/waha/client.js';
 import { wahaWebhook } from './messaging/waha/webhook.js';
@@ -45,8 +45,8 @@ const app = buildServer({
 });
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);
-// Sin await: los webhooks entran mientras se pone al día; catchUp no lanza.
-void catchUp(deps);
+// Sin await: los webhooks entran mientras se pone al día; catchUpWithRetry no lanza.
+void catchUpWithRetry(deps);
 // Cada replanificación vencida corre un turno del agente en sombra: propone un plan y lo guarda; no ejecuta ni envía nada.
 startReplanPoller({
   pool,

@@ -108,14 +108,21 @@ describe('turno del agente (S5)', () => {
     expect(await rows('SELECT id FROM plans')).toHaveLength(1);
   });
 
-  it('las preguntas del panel se guardan como pasos panel_question (si no, se perderían), sin duplicar las que ya son paso', async () => {
+  it('si ya hay un paso panel_question, panel_questions (aunque con otra redacción) no se agregan: queda una sola pregunta', async () => {
     const q = { question: '¿Qué le ofrecemos con el saldo a favor?', options: ['crédito', 'devolución'] };
     const dup = { type: 'panel_question', ...q };
-    await run(scriptedModel([{ text: plan({ steps: [dup, { type: 'customer_message', text: 'ya te confirmo' }], panel_questions: [q, { question: 'otra' }] }) }]));
+    await run(scriptedModel([{ text: plan({ steps: [dup, { type: 'customer_message', text: 'ya te confirmo' }], panel_questions: [{ question: 'otra redacción' }] }) }]));
+    const steps = await rows('SELECT type, payload FROM steps ORDER BY position');
+    expect(steps.map((x) => x.type)).toEqual(['panel_question', 'customer_message']);
+    expect(steps[0].payload.question).toBe(q.question);
+  });
+
+  it('solo panel_questions (sin pasos panel_question) → se guardan como pasos al principio', async () => {
+    const q = { question: '¿Qué le ofrecemos con el saldo a favor?', options: ['crédito', 'devolución'] };
+    await run(scriptedModel([{ text: plan({ steps: [{ type: 'customer_message', text: 'ya te confirmo' }], panel_questions: [q, { question: 'otra' }] }) }]));
     const steps = await rows('SELECT type, payload FROM steps ORDER BY position');
     expect(steps.map((x) => x.type)).toEqual(['panel_question', 'panel_question', 'customer_message']);
-    expect(steps.map((x) => x.payload.question ?? null)).toEqual(['otra', q.question, null]);
-    expect(steps[1].payload.options).toEqual(['crédito', 'devolución']);
+    expect(steps.map((x) => x.payload.question ?? null)).toEqual([q.question, 'otra', null]);
   });
 
   it('inválida y luego válida: reintenta UNA vez enviando los errores en español y guarda', async () => {

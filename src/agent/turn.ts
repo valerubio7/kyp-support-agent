@@ -11,8 +11,9 @@ export interface TurnDeps { pool: pg.Pool; model: ChatModel; backoffice: Backoff
 
 // savePlan solo guarda pasos: las preguntas para el panel se guardan como pasos panel_question (al principio) para que no se pierdan.
 function withQuestionSteps(plan: Plan): Plan {
-  const asked = new Set(plan.steps.flatMap((s) => (s.type === 'panel_question' ? [s.question] : [])));
-  const extra = plan.panel_questions.filter((q) => !asked.has(q.question)).map((q) => ({ type: 'panel_question' as const, ...q }));
+  // El modelo a veces pone la misma pregunta en los dos lados con otra redacción: si ya hay pasos panel_question, panel_questions se ignora.
+  if (plan.steps.some((s) => s.type === 'panel_question')) return plan;
+  const extra = plan.panel_questions.map((q) => ({ type: 'panel_question' as const, ...q }));
   return { ...plan, steps: [...extra, ...plan.steps] };
 }
 
