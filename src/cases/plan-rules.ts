@@ -52,9 +52,30 @@ export function customerMessageErrors(raw: string, n: number): string[] {
   return errors;
 }
 
+/**
+ * Acciones de negocio que un mensaje a la clienta puede anunciar ("te sumo", "te armo la boleta"): exigen un paso que las haga.
+ * shortcut: lista de verbos cerrada, ampliar si la prueba real muestra otros. Las ofertas ("si querés te las sumo", "¿querés que te sume…?") no cuentan.
+ */
+const ANNOUNCES_ACTION = new RegExp(word('te\\s+(?:sumo|agrego|armo\\s+la\\s+boleta|cambio|anulo|cancelo|reservo|separo|modifico|cargo)'), 'iu');
+const OFFER = new RegExp(word('si\\s+(?:quer[eé]s|prefer[ií]s|te\\s+parece|necesit[aá]s|gust[aá]s?)'), 'iu');
+/** La acción de negocio que el mensaje anuncia (no ofrece ni pregunta), o null. */
+export const announcedAction = (raw: string): string | null => {
+  for (const sentence of raw.normalize('NFC').toLowerCase().match(/[^.!?\n]+[.!?]*/g) ?? [])
+    if (!sentence.trimEnd().endsWith('?') && !OFFER.test(sentence)) {
+      const m = ANNOUNCES_ACTION.exec(sentence);
+      if (m) return m[0];
+    }
+  return null;
+};
+
 /** Reglas del plan que no dependen de la base: sin promesas de guía/despacho y una sola consulta (panel primero, regla 9). */
 export function contentErrors(steps: Step[], panelQuestions: unknown[]): string[] {
   const errors = steps.flatMap((s, i) => (s.type === 'customer_message' ? customerMessageErrors(s.text, i + 1) : []));
+  const acts = steps.some((s) => s.type === 'manual' || s.type === 'backoffice_change');
+  steps.forEach((s, i) => {
+    const said = s.type === 'customer_message' && !acts ? announcedAction(s.text) : null;
+    if (said) errors.push(`Paso ${i + 1}: el mensaje a la clienta anuncia una acción ("${said}") pero el plan no tiene ningún paso manual o backoffice_change que la haga: agregá un team_task con lo que el equipo tiene que hacer`);
+  });
   if ((panelQuestions.length || steps.some((s) => s.type === 'panel_question')) && steps.some((s) => s.type === 'team_message'))
     errors.push('No hagas la misma consulta al panel y al equipo en el mismo plan: preguntá primero al panel (team_message solo en un turno posterior, si el panel no pudo responder)');
   return errors;

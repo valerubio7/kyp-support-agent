@@ -55,7 +55,7 @@ describe('turno del agente (S5)', () => {
     expect(plans[0].triggered_by_message_id).toBe(mid);
     expect(c.current_plan_id).toBe(plans[0].id);
     expect((await rows('SELECT type, status FROM steps ORDER BY position')).map((s) => `${s.type}:${s.status}`)).toEqual(['manual:proposed', 'customer_message:proposed']);
-    expect(model.calls[0]!.tools.map((t) => t.name).sort()).toEqual(['get_agent_status', 'get_company_info', 'get_customer_profile', 'get_group', 'get_order']);
+    expect(model.calls[0]!.tools.map((t) => t.name).sort()).toEqual(['get_agent_status', 'get_company_info', 'get_customer_profile', 'get_group', 'get_order', 'search_products']);
   });
 
   it('acepta el JSON dentro de un bloque ```json', async () => {

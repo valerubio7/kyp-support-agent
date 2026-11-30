@@ -20,12 +20,13 @@ export const stepSchema = z.union([
     receipt_message_id: text.optional(),
   }),
   strict({ type: z.literal('manual'), action: z.literal('dispatch'), group_id: text }),
+  strict({ type: z.literal('manual'), action: z.literal('team_task'), description: text, details: z.record(z.string(), z.union([z.string(), z.number()])).optional() }),
   strict({ type: z.literal('backoffice_change'), action: z.literal('update_shipping'), fields: z.record(z.string(), z.string()) }),
   strict({ type: z.literal('backoffice_change'), action: z.literal('create_ticket'), ticket_type: text, summary: text }),
 ]);
 
 const ACTIONS: Record<string, string[]> = {
-  manual: ['register_payment', 'dispatch'],
+  manual: ['register_payment', 'dispatch', 'team_task'],
   backoffice_change: ['update_shipping', 'create_ticket'],
 };
 const TYPES = ['customer_message', 'team_message', 'panel_question', 'wait', 'manual', 'backoffice_change'];

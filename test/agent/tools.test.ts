@@ -3,8 +3,8 @@ import { createToolRunner, toolDefs } from '../../src/agent/tools.js';
 import { fakeBackoffice } from './fakes.js';
 
 describe('herramientas del agente (S5)', () => {
-  it('expone exactamente las cinco lecturas', () => {
-    expect(toolDefs.map((t) => t.name).sort()).toEqual(['get_agent_status', 'get_company_info', 'get_customer_profile', 'get_group', 'get_order']);
+  it('expone exactamente las seis lecturas', () => {
+    expect(toolDefs.map((t) => t.name).sort()).toEqual(['get_agent_status', 'get_company_info', 'get_customer_profile', 'get_group', 'get_order', 'search_products']);
   });
 
   it('cada herramienta llama a su método del puerto con sus argumentos y devuelve JSON', async () => {
@@ -16,6 +16,18 @@ describe('herramientas del agente (S5)', () => {
     expect(JSON.parse(await run('get_company_info', {})).company.name).toBe('K&P');
     expect(JSON.parse(await run('get_agent_status', { phone: '5491111' })).status).toBe('automatic');
     expect(bo.calls).toEqual(['customerProfile', 'group', 'order', 'companyInfo', 'agentStatus']);
+  });
+
+  it('search_products: busca por texto y devuelve JSON', async () => {
+    const bo = fakeBackoffice();
+    expect(JSON.parse(await createToolRunner(bo)('search_products', { query: 'musculosa beige' }))[0].name).toBe('Musculosa');
+    expect(bo.calls).toEqual(['searchProducts']);
+  });
+
+  it.each([undefined, '', '   ', 5, 'x'.repeat(101)])('search_products: consulta inválida %p → error y cero llamadas', async (query) => {
+    const bo = fakeBackoffice();
+    expect(JSON.parse(await createToolRunner(bo)('search_products', { query })).error).toContain('search_products');
+    expect(bo.calls).toEqual([]);
   });
 
   it('herramienta desconocida: error al modelo y no se ejecuta nada', async () => {

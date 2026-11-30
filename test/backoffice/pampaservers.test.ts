@@ -133,6 +133,30 @@ describe('pampaservers adapter', () => {
     expect(await client().agentStatus('5492604320023')).toMatchObject({ status: 'automatic', reason: null });
   });
 
+  it('searchProducts maps the api-list example (simple and variant products) with a read-only GET', async () => {
+    routes['/api/products/api-list'] = [200, { ok: true, total: 2, count: 2, items: [
+      { id: '67a', code: 'PRD-0001', name: 'Maní tostado 25kg', price: 18500, is_available: true, has_variants: false, variants: [], stock_total: 40, stock_reserved: 5, stock_available: 35 },
+      { id: '67b', name: 'Remera lisa', has_variants: true, stock_total: 60, stock_reserved: 8, stock_available: 52, variants: [
+        { id: 'v1', sku: 'REM-L-NEG', size_name: 'L', color_name: 'Negro', prices: [{ list_id: 'l1', list_name: 'Mayorista', price: 5200 }], stock: 20, reserved: 3, available: 17 },
+      ] },
+    ] }];
+    const r = await client().searchProducts('remera lisa');
+    expect(r).toEqual([
+      { id: '67a', code: 'PRD-0001', name: 'Maní tostado 25kg', price: 18500, hasVariants: false, availableStock: 35, variants: [] },
+      { id: '67b', code: null, name: 'Remera lisa', price: null, hasVariants: true, availableStock: 52, variants: [
+        { id: 'v1', sku: 'REM-L-NEG', size: 'L', color: 'Negro', availableStock: 17, prices: [{ listName: 'Mayorista', price: 5200 }] },
+      ] },
+    ]);
+    expect(stub.hits[0]).toEqual({ url: '/api/products/api-list?q=remera%20lisa&limit=20', apiKey: 'k3y' });
+  });
+
+  it('searchProducts: empty query is invalid_input without a request; 401 is unauthorized', async () => {
+    await expect(client().searchProducts('  ')).rejects.toMatchObject({ code: 'invalid_input' });
+    expect(stub.hits).toHaveLength(0);
+    routes['/api/products/api-list'] = [401, { ok: false, error: 'unauthorized' }];
+    await expect(client().searchProducts('x')).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
   it('never calls POST /api/messages/check, whatever the port method', async () => {
     routes['/api/clientes/search/phone'] = [200, one];
     routes['/api/clientes/c1/ficha'] = [200, ficha];

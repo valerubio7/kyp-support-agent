@@ -136,6 +136,27 @@ export interface AgentStatus {
   raw: Record<string, unknown>;
 }
 
+export interface ProductVariant {
+  id: string;
+  sku: string | null;
+  size: string | null;
+  color: string | null;
+  /** stock - reservado, tal como lo informa el backoffice. */
+  availableStock: number | null;
+  prices: { listName: string | null; price: number }[];
+}
+
+export interface Product {
+  id: string;
+  code: string | null;
+  name: string;
+  /** Solo productos simples; con variantes el precio está en `variants[].prices`. */
+  price: number | null;
+  hasVariants: boolean;
+  availableStock: number | null;
+  variants: ProductVariant[];
+}
+
 /** Solo lecturas. Todos los métodos fallan únicamente con BackofficeError. */
 export interface Backoffice {
   findCustomerByPhone(phone: string): Promise<CustomerLookup | null>;
@@ -144,4 +165,5 @@ export interface Backoffice {
   order(id: string): Promise<Order>;
   companyInfo(): Promise<CompanyInfo>;
   agentStatus(phone: string): Promise<AgentStatus>;
+  searchProducts(query: string): Promise<Product[]>;
 }

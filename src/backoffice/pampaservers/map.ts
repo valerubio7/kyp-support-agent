@@ -1,4 +1,4 @@
-import type { Account, AgentStatus, BankAccount, CompanyInfo, CustomerProfile, CustomerSummary, Group, GroupSummary, Order } from '../port.js';
+import type { Account, AgentStatus, BankAccount, CompanyInfo, CustomerProfile, CustomerSummary, Group, GroupSummary, Order, Product } from '../port.js';
 
 type Raw = Record<string, unknown>;
 const rec = (v: unknown): Raw => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {});
@@ -125,4 +125,28 @@ export function mapCompany(body: Raw): CompanyInfo {
 export function mapAgentStatus(body: Raw): AgentStatus | undefined {
   const status = body.status === 'manual' ? 'manual' : body.status === 'automatico' ? 'automatic' : undefined;
   return status && { status, reason: str(body.reason), raw: body };
+}
+
+/** Un ítem de GET /api/products/api-list: solo los campos documentados. */
+export function mapProduct(v: unknown): Product {
+  const p = rec(v);
+  return {
+    id: str(p.id) ?? '',
+    code: str(p.code),
+    name: str(p.name) ?? '',
+    price: num(p.price),
+    hasVariants: p.has_variants === true,
+    availableStock: num(p.stock_available),
+    variants: arr(p.variants).map((x) => {
+      const r = rec(x);
+      return {
+        id: str(r.id) ?? '',
+        sku: str(r.sku),
+        size: str(r.size_name),
+        color: str(r.color_name),
+        availableStock: num(r.available),
+        prices: arr(r.prices).flatMap((q) => (typeof rec(q).price === 'number' ? [{ listName: str(rec(q).list_name), price: rec(q).price as number }] : [])),
+      };
+    }),
+  };
 }

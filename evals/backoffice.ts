@@ -60,6 +60,9 @@ export function fakeBackoffice(s: BackofficeState): Backoffice {
         raw: {},
       };
     },
+    async searchProducts() {
+      return [];
+    },
     async agentStatus() {
       return { status: s.agentStatus ?? 'automatic', reason: null, raw: {} };
     },

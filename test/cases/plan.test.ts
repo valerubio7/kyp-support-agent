@@ -155,3 +155,40 @@ describe('validatePlan (S3)', () => {
     });
   });
 });
+
+describe('team_task y acciones anunciadas (S9)', () => {
+  const task = { type: 'manual', action: 'team_task', description: 'Sumar 4 musculosas beige a la bolsa y armar la boleta', details: { bolsa: 'g7', cantidad: 4 } };
+  const real = 'Te sumo 4 musculosas beige a la bolsa. Dejame armarte la boleta actualizada y te la paso.';
+
+  it('team_task válido se acepta (con y sin details)', () => {
+    expect(validatePlan(plan([task, msg, wait])).ok).toBe(true);
+    expect(validatePlan(plan([{ type: 'manual', action: 'team_task', description: 'Llamar a la clienta' }, msg, wait])).ok).toBe(true);
+  });
+
+  it('team_task con descripción vacía, sin descripción o con details inválidos se rechaza', () => {
+    expect(errors(plan([{ ...task, description: '' }])).length).toBeGreaterThan(0);
+    expect(errors(plan([{ type: 'manual', action: 'team_task' }])).length).toBeGreaterThan(0);
+    expect(errors(plan([{ ...task, details: { a: { b: 1 } } }])).length).toBeGreaterThan(0);
+  });
+
+  it('el caso real: anuncia sumar productos sin ningún paso que lo haga → inválido, en español', () => {
+    const e = errors(plan([{ type: 'customer_message', text: real }, wait]));
+    expect(e).toEqual(['Paso 1: el mensaje a la clienta anuncia una acción ("te sumo") pero el plan no tiene ningún paso manual o backoffice_change que la haga: agregá un team_task con lo que el equipo tiene que hacer']);
+  });
+
+  it('el mismo mensaje con un team_task o un backoffice_change en el plan → válido', () => {
+    expect(validatePlan(plan([task, { type: 'customer_message', text: real }, wait])).ok).toBe(true);
+    expect(validatePlan(plan([{ type: 'backoffice_change', action: 'create_ticket', ticket_type: 't', summary: 's' }, { type: 'customer_message', text: real }, wait])).ok).toBe(true);
+  });
+
+  it.each(['Te agrego un talle M.', 'Te armo la boleta.', 'te cambio el talle', 'Te anulo el pedido', 'Te cancelo la compra', 'Te reservo uno', 'Te separo dos', 'Te modifico la dirección', 'Te cargo el pago', 'TE SUMO 2'])(
+    'anuncia %p sin paso → inválido',
+    (text) => expect(errors(plan([{ type: 'customer_message', text }, wait])).join(' ')).toContain('anuncia una acción'),
+  );
+
+  it.each(['¿Querés que te sume 4 musculosas?', 'Si querés te las sumo a la bolsa.', 'Si querés te armo la boleta y listo', 'Querés que te cambie el talle?', 'Estoy averiguando el stock, te aviso.'])(
+    'oferta o pregunta %p → válido sin paso',
+    (text) => expect(validatePlan(plan([{ type: 'customer_message', text }, wait])).ok).toBe(true),
+  );
+});
+

@@ -15,6 +15,7 @@ const tools: Tool[] = [
   { name: 'get_order', description: 'Detalle de un pedido: ítems, descuentos, totales y pagos.', args: byId, props: { id: 'ID del pedido' }, run: (b, a) => b.order(a.id) },
   { name: 'get_company_info', description: 'Datos de la empresa: cuentas bancarias, compra mínima y políticas.', args: z.strictObject({}), props: {}, run: (b) => b.companyInfo() },
   { name: 'get_agent_status', description: 'Estado del agente para un teléfono: automatic o manual (y el motivo).', args: z.strictObject({ phone: z.string().regex(/^\+?\d+$/, 'teléfono inválido: solo dígitos') }), props: { phone: 'Teléfono de la clienta' }, run: (b, a) => b.agentStatus(a.phone) },
+  { name: 'search_products', description: 'Busca productos por texto (nombre, código) y devuelve variantes (talle, color), stock disponible y precio. Usala antes de ofrecer o sumar productos.', args: z.strictObject({ query: z.string().trim().min(1, 'la búsqueda no puede estar vacía').max(100, 'búsqueda demasiado larga (máx. 100 caracteres)') }), props: { query: 'Texto a buscar, p. ej. "musculosa beige"' }, run: (b, a) => b.searchProducts(a.query) },
 ];
 
 export const toolDefs: ToolDef[] = tools.map((t) => ({

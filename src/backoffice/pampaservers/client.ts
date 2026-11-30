@@ -1,5 +1,5 @@
 import { BackofficeError, type Backoffice, type BackofficeErrorCode } from '../port.js';
-import { mapAgentStatus, mapCompany, mapCustomer, mapGroup, mapGroupSummary, mapOrder, mapProfile } from './map.js';
+import { mapAgentStatus, mapCompany, mapCustomer, mapGroup, mapGroupSummary, mapOrder, mapProduct, mapProfile } from './map.js';
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -77,6 +77,13 @@ export function createPampaServers({ url, apiKey, timeoutMs = DEFAULT_TIMEOUT_MS
       const status = mapAgentStatus(body);
       if (!status) throw new BackofficeError('bad_response', 'estado de agente desconocido');
       return status;
+    },
+    async searchProducts(query) {
+      const q = query.trim();
+      if (!q) throw new BackofficeError('invalid_input', 'búsqueda vacía');
+      // api-list (no search-agent) porque es el que documenta stock y variantes.
+      const body = await get(`/api/products/api-list?q=${encodeURIComponent(q)}&limit=20`);
+      return (Array.isArray(body.items) ? body.items : []).map(mapProduct);
     },
   };
 }

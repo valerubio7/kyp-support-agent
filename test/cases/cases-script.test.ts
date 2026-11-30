@@ -17,6 +17,7 @@ beforeEach(async () => {
   const k = await getOrOpenCase(pool, 1);
   await savePlan(pool, k.id, { wants_now: 'cierra bolsa', panel_questions: [{ question: '¿Qué ofrecemos?' }], steps: [
     { type: 'manual', action: 'register_payment', amount: 12500.5, account: 'mp-katia', group_id: 'g7' },
+    { type: 'manual', action: 'team_task', description: 'Armar la boleta con 4 musculosas', details: { bolsa: 'g7', cantidad: 4 } },
     { type: 'customer_message', text: 'Listo, ya cargué tu pago!' },
   ] }, null);
   const k2 = await getOrOpenCase(pool, 2);
@@ -33,7 +34,10 @@ describe('bun run cases (S6)', () => {
     expect(out).toContain('12500.5');
     expect(out).toContain('mp-katia');
     expect(out).toContain('g7');
-    expect(out).toMatch(/2\.\s+customer_message/);
+    expect(out).toMatch(/2\.\s+manual\s+team_task/);
+    expect(out).toContain('Armar la boleta con 4 musculosas');
+    expect(out).toContain('cantidad');
+    expect(out).toMatch(/3\.\s+customer_message/);
     expect(out).toContain('Listo, ya cargué tu pago!');
     expect(out).not.toContain('5492222');
   });

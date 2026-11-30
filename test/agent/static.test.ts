@@ -25,6 +25,6 @@ describe('src/agent no escribe ni envía (S5)', () => {
   it('el puerto de backoffice sigue sin métodos de escritura', () => {
     const port = readFileSync(join(dir, '../backoffice/port.ts'), 'utf8');
     const methods = [...port.slice(port.indexOf('export interface Backoffice')).matchAll(/^\s+(\w+)\(/gm)].map((m) => m[1]);
-    expect(methods).toEqual(['findCustomerByPhone', 'customerProfile', 'group', 'order', 'companyInfo', 'agentStatus']);
+    expect(methods).toEqual(['findCustomerByPhone', 'customerProfile', 'group', 'order', 'companyInfo', 'agentStatus', 'searchProducts']);
   });
 });

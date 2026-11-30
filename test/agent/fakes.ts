@@ -36,5 +36,6 @@ export function fakeBackoffice(failing = false): Backoffice & { calls: string[] 
     order: t('order', { id: 'o1', paymentStatus: 'parcial' } as never),
     companyInfo: t('companyInfo', { company: { name: 'K&P' }, bankAccounts: [], minimumPurchase: null, policies: [], raw: {} } as never),
     agentStatus: t('agentStatus', { status: 'automatic' as const, reason: null, raw: {} }),
+    searchProducts: t('searchProducts', [{ id: 'p1', code: null, name: 'Musculosa', price: null, hasVariants: true, availableStock: 5, variants: [] }] as never),
   };
 }
