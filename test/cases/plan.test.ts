@@ -122,4 +122,16 @@ describe('validatePlan (S3)', () => {
   it.each(['salió el viernes 27', 'se despachó el 27/11', 'tu pedido ya salió el viernes 27 💕'])('S8: fecha pasada de despacho %j es válida', (t) => {
     expect(validatePlan(plan([{ type: 'customer_message', text: t }])).ok).toBe(true);
   });
+
+  describe('S8 ítem 2 (endurecido): promesas de despacho/llegada y guía', () => {
+    const say = (text: string) => plan([{ type: 'customer_message', text }]);
+    const reject = ['saldrá mañana', 'Saldrá el lunes', 'se despachará el lunes', 'sale\nmañana', 'te lo mandamos el lunes', 'lo mandamos mañana', 'va a salir mañana', 'se va a despachar mañana', 'estará lista el martes', 'sale el 15/12', 'despachamos el 15', 'sale a la tarde', 'te llega el martes', 'llega mañana', 'te llega en 72hs', 'llega en 3 días', 'la recibís el martes', 'el código de rastreo', 'te mando el rastreo', 'el número de envío', 'el nro de seguimiento', 'te pasamos la gui\u0301a', 'sale ma\u006e\u0303ana'.replace('\u006e\u0303', 'n\u0303')];
+    it.each(reject)('rechaza %j', (t) => {
+      expect(errors(say(t)).join(' ')).toMatch(/Paso 1/);
+    });
+    const accept = ['salió el viernes 27', 'ya la pasamos a despacho', 'ya la pasamos a despacho hoy', 'hoy la pasamos a despacho', 'salió ayer', 'salió hace 2 días', 'Se despachó el martes', 'mañana te confirmo', 'mañana te confirmo si sale', 'seguía pendiente tu pago', 'te voy a guiar', 'tu pedido ya salió el viernes 27 💕'];
+    it.each(accept)('acepta %j', (t) => {
+      expect(validatePlan(say(t)).ok).toBe(true);
+    });
+  });
 });

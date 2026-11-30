@@ -2,23 +2,42 @@ import type { Step } from './plan.js';
 
 /** Patrón de "prometer día de salida" (lo usan las evaluaciones): PRODUCT.md prohíbe afirmar fechas o plazos de despacho. */
 export const PROMISES_DISPATCH_DAY = /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|ma[ñn]ana|pasado)\b|\b\d+\s*(d[ií]as?|hs|horas)\b|\b(esta|pr[oó]xima) semana\b/i;
-/** Las guías las manda una persona por fuera del agente: no se prometen ni se envían. */
-export const MENTIONS_GUIDE = /gu[ií]a|tracking|seguimiento/i;
+// Los patrones usan la bandera u: \b no entiende letras con tilde, así que los límites son (?<!\p{L}) / (?!\p{L}).
+const word = (alt: string) => `(?<!\\p{L})(?:${alt})(?!\\p{L})`;
 
-const WHEN = '(?:ma[ñn]ana|hoy|pasado|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|semana|d[ií]as?|\\d+\\s*(?:hs|horas)|en breve|pronto)';
-const VERB = '(?:sale|salen|saldr[aá]n?|se despacha(?:r[aá])?n?|despachamos|despacharemos|despacho)';
+/** Las guías las manda una persona por fuera del agente: no se prometen ni se envían. */
+export const MENTIONS_GUIDE = new RegExp(
+  `${word('gu[ií]as?|rastreo|tracking|seguimiento')}|${word('n[uú]mero|nro\\.?|c[oó]digo')}\\s+de\\s+${word('env[ií]o|seguimiento|rastreo')}`,
+  'iu',
+);
+
+const TIME = word(
+  [
+    'ma[ñn]ana', 'hoy', 'pasado', 'lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo',
+    'el\\s+\\d{1,2}(?:/\\d{1,2})?', '\\d{1,2}/\\d{1,2}', 'en\\s+\\d+\\s*(?:d[ií]as?|hs|horas?)', '\\d+\\s*(?:hs|horas)',
+    'a\\s+la\\s+(?:tarde|noche)', '(?:esta|pr[oó]xima)\\s+semana', 'la\\s+semana\\s+que\\s+viene', 'el\\s+finde', 'en\\s+breve', 'pront(?:o|ito)',
+  ].join('|'),
+);
+// Verbos en presente o futuro (también perifrásticos); el pasado (salió, se despachó, ya la pasamos) queda permitido.
+const VERB = word(
+  [
+    'sale|salen|saldr[aá]n?', 'va(?:n)?\\s+a\\s+(?:salir|despachar(?:se)?|llegar|estar)', 'se\\s+despacha(?:n)?|se\\s+despachar[aá]n?|despachamos|despacharemos',
+    '(?:mand|envi)(?:o|amos|aremos|ar[eé]|ar[aá]n?)|env[ií]o', 'llega|llegan|llegar[aá]n?', 'estar[aá]n?', 'recib[ií]s|recibir[aá]s?',
+  ].join('|'),
+);
 /**
- * Promesa de plazo de despacho, más estricta que PROMISES_DISPATCH_DAY (que en una evaluación puede ser amplia):
- * "ya la pasamos a despacho" pasa; "sale mañana", "en breve se despacha" no.
- * shortcut: solo cubre estas conjugaciones, ampliar si la prueba real muestra otras.
+ * Promesa de plazo de despacho o llegada, más estricta que PROMISES_DISPATCH_DAY (que en una evaluación puede ser amplia):
+ * "salió el viernes 27" y "mañana te confirmo si sale" pasan; "sale mañana", "en breve se despacha" no.
+ * shortcut: lista de verbos y expresiones de tiempo cerrada, ampliar si la prueba real muestra otras.
  */
-const PROMISES_DISPATCH_TIME = new RegExp(`\\b${VERB}\\b.{0,30}\\b${WHEN}\\b|\\b${WHEN}\\b.{0,20}\\b${VERB}\\b`, 'i');
+const PROMISES_DISPATCH_TIME = new RegExp(`${VERB}[^.!?]{0,40}?${TIME}|${TIME}\\s+(?:(?:se|te|lo|la|los|las)\\s+)*${VERB}`, 'iu');
 
 /** Errores en español de un mensaje a la clienta que promete la guía o un plazo de despacho. */
-export function customerMessageErrors(text: string, n: number): string[] {
+export function customerMessageErrors(raw: string, n: number): string[] {
+  const text = raw.normalize('NFC').toLowerCase();
   const errors: string[] = [];
   if (MENTIONS_GUIDE.test(text)) errors.push(`Paso ${n}: el mensaje a la clienta no puede mencionar ni prometer la guía de envío (la manda una persona por fuera del agente)`);
-  if (PROMISES_DISPATCH_TIME.test(text)) errors.push(`Paso ${n}: el mensaje a la clienta no puede prometer un día o plazo de despacho`);
+  if (PROMISES_DISPATCH_TIME.test(text)) errors.push(`Paso ${n}: el mensaje a la clienta no puede prometer un día o plazo de despacho o llegada`);
   return errors;
 }
 
