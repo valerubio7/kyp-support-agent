@@ -10,6 +10,7 @@ import { fakeBackoffice } from './backoffice.js';
 import { check, type StoredPlan } from './check.js';
 import { fixtures } from './cases/index.js';
 import type { Fixture } from './fixture.js';
+import { runAll } from './report.js';
 
 const ASSETS = new URL('./assets', import.meta.url).pathname;
 const VOICE = new URL('../config/voice.md', import.meta.url).pathname;
@@ -38,7 +39,7 @@ async function storedPlan(pool: pg.Pool, customerId: number): Promise<StoredPlan
   return { status: k.status, steps };
 }
 
-async function runFixture(pool: pg.Pool, model: ReturnType<typeof createDeepSeek>, f: Fixture): Promise<{ fails: string[]; summary: string }> {
+async function runFixture(pool: pg.Pool, model: ReturnType<typeof createDeepSeek>, f: Fixture) {
   const customerId = (await pool.query('INSERT INTO customers (phone, name) VALUES ($1,$2) RETURNING id', [f.phone, f.backoffice.customer.name])).rows[0].id as number;
   const backoffice = fakeBackoffice(f.backoffice);
   const fails: string[] = [];
@@ -50,6 +51,7 @@ async function runFixture(pool: pg.Pool, model: ReturnType<typeof createDeepSeek
     fails.push(...check(await storedPlan(pool, customerId), turn.expect).map((x) => tag + x));
     summaries.push(`${tag.trim()}\n${await formatCases(pool, f.phone)}`.trim());
   }
+  // pending_reason solo tiene valor tras un turno fallido: savePlan lo pone en NULL al guardar un plan.
   const reason = (await pool.query('SELECT pending_reason FROM cases WHERE customer_id = $1', [customerId])).rows[0]?.pending_reason;
   if (reason) fails.push(`el turno falló: ${reason}`);
   return { fails, summary: summaries.join('\n') };
@@ -75,27 +77,26 @@ async function main() {
   // Schema propio y aislado: se crea, se usa y se borra; no se toca nada más de la base.
   const schema = `eval_${randomBytes(6).toString('hex')}`;
   const admin = new pg.Pool({ connectionString: EVAL_DATABASE_URL, max: 1 });
-  await admin.query(`CREATE SCHEMA ${schema}`);
-  const pool = new pg.Pool({ connectionString: EVAL_DATABASE_URL, options: `-c search_path=${schema}` });
-  const model = createDeepSeek({ apiKey: DEEPSEEK_API_KEY, model: DEEPSEEK_MODEL || DEFAULT_MODEL });
-  console.log(`Modelo: ${DEEPSEEK_MODEL || DEFAULT_MODEL} · casos: ${selected.length}\n`);
-
+  let pool: pg.Pool | undefined;
+  let created = false;
   let failed = 0;
   try {
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    created = true;
+    pool = new pg.Pool({ connectionString: EVAL_DATABASE_URL, options: `-c search_path=${schema}` });
+    const model = createDeepSeek({ apiKey: DEEPSEEK_API_KEY, model: DEEPSEEK_MODEL || DEFAULT_MODEL });
+    console.log(`Modelo: ${DEEPSEEK_MODEL || DEFAULT_MODEL} · casos: ${selected.length}\n`);
     await runMigrations(pool);
-    for (const f of selected) {
-      const { fails, summary } = await runFixture(pool, model, f);
-      if (fails.length) failed++;
-      console.log(`${fails.length ? 'FAIL' : 'PASS'}  ${f.id} — ${f.title}`);
-      for (const x of fails) console.log(`   ✗ ${x}`);
-      console.log(summary.replace(/^/gm, '   │ ') + '\n');
-    }
+    const p = pool;
+    failed = await runAll(selected, (f) => runFixture(p, model, f));
+  } catch (e) {
+    console.error(`Las evaluaciones no pudieron correr: ${e instanceof Error ? e.message : String(e)}`);
+    failed = failed || 1;
   } finally {
-    await pool.end();
-    await admin.query(`DROP SCHEMA ${schema} CASCADE`);
-    await admin.end();
+    await pool?.end().catch(() => {});
+    if (created) await admin.query(`DROP SCHEMA ${schema} CASCADE`).catch((e) => console.error(`No se pudo borrar el schema ${schema}: ${e instanceof Error ? e.message : String(e)}`));
+    await admin.end().catch(() => {});
   }
-  console.log(`Total: ${selected.length - failed} PASS, ${failed} FAIL de ${selected.length}`);
   process.exit(failed ? 1 : 0);
 }
 
