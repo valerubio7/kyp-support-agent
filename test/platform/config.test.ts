@@ -11,6 +11,8 @@ const full = {
   PAMPASERVERS_URL: 'https://ps.example.com',
   PAMPASERVERS_API_KEY: 'p',
   MEDIA_DIR: '/media',
+  PANEL_PASSWORD_HASH: '$argon2id$v=19$m=65536,t=2,p=1$abc$def',
+  SESSION_SECRET: 's'.repeat(32),
 };
 
 describe('config (S1)', () => {
@@ -37,5 +39,17 @@ describe('config (S1)', () => {
 
   it('PAMPASERVERS_URL inválida nombra la variable', () => {
     expect(() => loadConfig({ ...full, PAMPASERVERS_URL: 'no-es-url' })).toThrow(/PAMPASERVERS_URL/);
+  });
+
+  it('PANEL_PASSWORD_HASH: solo argon2id o bcrypt; SESSION_SECRET: mínimo 32 caracteres', () => {
+    expect(() => loadConfig({ ...full, PANEL_PASSWORD_HASH: 'plano' })).toThrow(/PANEL_PASSWORD_HASH/);
+    expect(loadConfig({ ...full, PANEL_PASSWORD_HASH: '$2b$10$abcdefghijklmnopqrstuv' }).PANEL_PASSWORD_HASH).toStartWith('$2b$');
+    expect(() => loadConfig({ ...full, SESSION_SECRET: 'corto' })).toThrow(/SESSION_SECRET/);
+  });
+
+  it('PANEL_INSECURE_COOKIE: false por defecto, "true" la habilita, otro valor es inválido', () => {
+    expect(loadConfig(full).PANEL_INSECURE_COOKIE).toBe(false);
+    expect(loadConfig({ ...full, PANEL_INSECURE_COOKIE: 'true' }).PANEL_INSECURE_COOKIE).toBe(true);
+    expect(() => loadConfig({ ...full, PANEL_INSECURE_COOKIE: 'si' })).toThrow(/PANEL_INSECURE_COOKIE/);
   });
 });

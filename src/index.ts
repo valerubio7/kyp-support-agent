@@ -10,6 +10,7 @@ import { loadConfig } from './platform/config.js';
 import { createPool } from './platform/db.js';
 import { buildServer } from './platform/http.js';
 import { runMigrations } from './platform/migrate.js';
+import { panelAuth } from './web/auth.js';
 import { createGroq } from './transcription/groq/client.js';
 
 let config;
@@ -41,7 +42,10 @@ const deps = {
 };
 const app = buildServer({
   pool,
-  routes: [wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
+  routes: [
+    panelAuth({ passwordHash: config.PANEL_PASSWORD_HASH, sessionSecret: config.SESSION_SECRET, insecureCookie: config.PANEL_INSECURE_COOKIE }).plugin,
+    wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) }),
+  ],
 });
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);

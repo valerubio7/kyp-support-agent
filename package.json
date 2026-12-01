@@ -6,6 +6,7 @@
   "scripts": {
     "start": "bun src/index.ts",
     "dev": "bun --watch src/index.ts",
+    "hash-password": "bun scripts/hash-password.ts",
     "cases": "bun scripts/cases.ts",
     "evals": "bun evals/run.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p evals/tsconfig.json",
