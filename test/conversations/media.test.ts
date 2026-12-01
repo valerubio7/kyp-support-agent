@@ -49,7 +49,8 @@ const post = (payload: object, o: { waha?: { mediaMaxBytes?: number; mediaTimeou
   const waha = createWaha({ url: o.url ?? wahaStub.url, apiKey: 'secret', session: 'default', ...o.waha });
   // onDownload cuenta las descargas que pide saveMedia (lo que protege el lock), no las peticiones HTTP.
   const messaging = o.onDownload ? { ...waha, downloadMedia: (...a: Parameters<typeof waha.downloadMedia>) => (o.onDownload!(), waha.downloadMedia(...a)) } : waha;
-  const deps = { pool: o.pool ?? pool, messaging, mediaDir: dir };
+  // Estos tests miden los pedidos de media: sin consulta de nombre (se prueba en contact-name.test.ts).
+  const deps = { pool: o.pool ?? pool, messaging: { ...messaging, contactName: undefined }, mediaDir: dir };
   return buildServer({
     pool: deps.pool,
     routes: [wahaWebhook({ hmacKey: KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],

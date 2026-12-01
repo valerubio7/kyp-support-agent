@@ -27,6 +27,8 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 Cada mensaje de una clienta programa una replanificación a los 90 s; el agente (`src/agent/`) lee el hilo, consulta PampaServers (solo lecturas) y **propone** un plan que queda en la base. No ejecuta ni envía nada. La voz y las reglas se editan en `config/voice.md` (se lee en cada turno).
 Para ver los planes: `DATABASE_URL=... bun run cases <teléfono|all>` (solo lectura).
 
+Para vaciar la bandeja y empezar a contar desde ahora: `DATABASE_URL=... bun run reset-inbox --yes`. Borra casos, planes, aprobaciones y respuestas del panel (conserva mensajes y clientas) y fija `agent_since`: el agente ignora todo lo enviado antes, incluso lo que traiga la puesta al día. Sin `--yes` solo muestra qué borraría.
+
 ## Variables de entorno
 
 | Variable | Uso |
@@ -42,10 +44,13 @@ Para ver los planes: `DATABASE_URL=... bun run cases <teléfono|all>` (solo lect
 | `WAHA_HMAC_KEY` | Clave con la que WAHA firma los webhooks. |
 | `WAHA_DASHBOARD_USERNAME` | Usuario del dashboard (y de Swagger) de WAHA. Obligatorio. |
 | `WAHA_DASHBOARD_PASSWORD` | Contraseña del dashboard (y de Swagger) de WAHA. Obligatoria. |
+| `PANEL_PASSWORD_HASH` | Hash (argon2id o bcrypt) de la contraseña única del panel. Obligatorio. Se genera con `bun run hash-password` (lee la contraseña por stdin, sin eco). Ojo: en `.env` de docker compose, escapá cada `$` del hash como `$$`. |
+| `SESSION_SECRET` | Secreto para firmar la cookie de sesión del panel (mínimo 32 caracteres, p. ej. `openssl rand -hex 32`). Obligatorio. |
+| `PANEL_INSECURE_COOKIE` | `true` quita `Secure` de la cookie: solo para desarrollo local por http (default `false`). |
 | `APP_PORT` | Puerto publicado de `app` (default 3000). |
 | `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
 
-La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `PAMPASERVERS_URL`, `PAMPASERVERS_API_KEY`, `MEDIA_DIR` (y opcionales `PORT`, `DEEPSEEK_MODEL`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
+La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `PAMPASERVERS_URL`, `PAMPASERVERS_API_KEY`, `MEDIA_DIR`, `PANEL_PASSWORD_HASH`, `SESSION_SECRET` (y opcionales `PANEL_INSECURE_COOKIE`, `PORT`, `DEEPSEEK_MODEL`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
 Al arrancar aplica las migraciones pendientes de `migrations/`.
 
 ## Despliegue (Dokploy / docker compose)

@@ -33,7 +33,15 @@ export interface ChatSummary extends ChatInfo {
   id: string;
 }
 
+/** Nombre con el que el contacto está agendado en el celular vinculado y nombre de su perfil; null si no hay. */
+export interface ContactName {
+  saved: string | null;
+  profile: string | null;
+}
+
 export interface MessagingPort {
+  /** Lanza si el proveedor falla; sin teléfono devuelve todo null. */
+  contactName(contact: ContactIdentity): Promise<ContactName>;
   /** Descarga en streaming a `dest`. Con tope y timeout; si falla no deja archivo parcial. */
   downloadMedia(ref: string, dest: string): Promise<void>;
   listRecentChats(limit: number): Promise<ChatSummary[]>;

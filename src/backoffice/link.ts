@@ -11,6 +11,13 @@ export async function linkCustomer(pool: pg.Pool, customerId: number | string, b
   const found = await backoffice.findCustomerByPhone(phone);
   if (!found) return 'not_found';
   if (found.kind === 'many') return 'ambiguous';
-  await pool.query('UPDATE customers SET backoffice_id = $2 WHERE id = $1', [customerId, found.customer.id]);
+  // El nombre de PampaServers solo rellena si no hay uno de WhatsApp (agenda o perfil).
+  await pool.query(
+    `UPDATE customers SET backoffice_id = $2,
+       name = CASE WHEN name_source IN ('saved', 'profile') THEN name ELSE COALESCE($3, name) END,
+       name_source = CASE WHEN name_source IN ('saved', 'profile') OR $3::text IS NULL THEN name_source ELSE 'backoffice' END
+     WHERE id = $1`,
+    [customerId, found.customer.id, found.customer.name],
+  );
   return 'linked';
 }

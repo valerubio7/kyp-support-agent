@@ -1,0 +1,10 @@
+{
+  "title": "Panel de atención v0.3: bandeja y caso",
+  "brief": "Bandeja de triage por prioridad y vista del caso (hilo, qué quiere ahora, tramo actual, ficha PampaServers, acciones) para quien atiende a las clientas de K&P. Modo sombra: aprobar registra, no envía ni ejecuta.",
+  "feature": "odd/tasks/v0.3-panel.md",
+  "artboards": [
+    { "file": "01-tres-columnas.html", "title": "Tres columnas", "tradeoff": "Bandeja, hilo y plan a la vez, sin cambiar de pantalla: el más rápido para vaciar la bandeja en escritorio; denso y en celular pasa a una sola columna", "width": 1440, "height": 900 },
+    { "file": "02-una-a-la-vez.html", "title": "Una a la vez", "tradeoff": "Cola horizontal y el plan como protagonista, con el hilo al costado y la bandeja completa a un atajo (B): enfoca la decisión; el hilo queda secundario", "width": 1440, "height": 900 },
+    { "file": "03-linea-de-tiempo.html", "title": "Línea de tiempo oscura", "tradeoff": "Hilo y propuesta del agente en una sola columna cronológica, con barra de acciones fija; se lee como una conversación, pero el plan queda abajo y hay que desplazarse", "width": 1440, "height": 900 }
+  ]
+}

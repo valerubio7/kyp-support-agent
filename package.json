@@ -6,13 +6,17 @@
   "scripts": {
     "start": "bun src/index.ts",
     "dev": "bun --watch src/index.ts",
+    "hash-password": "bun scripts/hash-password.ts",
     "cases": "bun scripts/cases.ts",
+    "reset-inbox": "bun scripts/reset-inbox.ts",
     "evals": "bun evals/run.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p evals/tsconfig.json",
     "test": "bun test",
     "test:docker": "docker compose -f docker-compose.test.yml up -d --wait && TEST_DATABASE_URL=postgres://test:test@127.0.0.1:54329/test bun test; s=$?; docker compose -f docker-compose.test.yml down -v; exit $s"
   },
   "dependencies": {
+    "@fontsource/fraunces": "^5.3.0",
+    "@fontsource/inter": "^5.3.0",
     "fastify": "^5.12.8",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
