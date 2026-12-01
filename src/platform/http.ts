@@ -5,7 +5,8 @@ import type pg from 'pg';
 export type RoutePlugin = FastifyPluginAsync;
 
 export function buildServer({ pool, routes = [], trustProxy = false }: { pool: pg.Pool; routes?: RoutePlugin[]; trustProxy?: boolean }) {
-  const app = Fastify({ logger: false, trustProxy });
+  // Solo el último salto (el proxy de Dokploy): lo que el cliente ponga antes en X-Forwarded-For no se cree.
+  const app = Fastify({ logger: false, trustProxy: trustProxy ? (_addr: string, hop: number) => hop === 0 : false });
 
   app.get('/health', async (_req, reply) => {
     try {

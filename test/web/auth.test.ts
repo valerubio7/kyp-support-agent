@@ -132,6 +132,14 @@ describe('panel auth (S1)', () => {
     expect(r.statusCode).toBe(429);
   });
 
+  it('con trustProxy, un X-Forwarded-For inventado por el cliente no da un contador nuevo (solo cuenta el salto del proxy)', async () => {
+    const app = server({ trustProxy: true });
+    for (let i = 0; i < 5; i++)
+      await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': `6.6.6.${i}, 8.8.4.4` }, payload: 'password=mala', remoteAddress: '10.0.0.50' });
+    const r = await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': '7.7.7.7, 8.8.4.4' }, payload: 'password=correcta', remoteAddress: '10.0.0.50' });
+    expect(r.statusCode).toBe(429);
+  });
+
   it('con trustProxy el límite se cuenta por el cliente de X-Forwarded-For, no por el proxy', async () => {
     const app = server({ trustProxy: true });
     const xff = (ip: string, password: string) =>
