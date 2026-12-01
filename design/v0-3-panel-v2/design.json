@@ -1,0 +1,10 @@
+{
+  "title": "Panel de atención v0.3, segunda tanda: tres formas de trabajar",
+  "brief": "Segunda tanda tras el rechazo de la primera (estilo visual, demasiada información junta, forma de trabajar). Menos en pantalla, español simple, tema claro y oscuro con selector en cada pantalla. Tres formas de trabajar distintas para quien atiende a las clientas de K&P en modo prueba (aprobar no envía nada).",
+  "feature": "odd/tasks/v0.3-panel.md",
+  "artboards": [
+    { "file": "01-una-por-vez.html", "title": "Una por vez", "tradeoff": "Un solo caso en pantalla con tres botones grandes y la conversación escondida en un panel lateral: es lo más calmo y no abruma; no ves el resto de la cola ni comparás casos, y vaciar muchos casos lleva más pasos", "width": 1440, "height": 900 },
+    { "file": "02-como-whatsapp.html", "title": "Como WhatsApp", "tradeoff": "Lista de chats a la izquierda y conversación a la derecha, con la respuesta sugerida al pie: conocido para el equipo, se ve el contexto completo; es lo que más información muestra a la vez y el orden de trabajo lo marca la persona", "width": 1440, "height": 900 },
+    { "file": "03-lista-de-tareas.html", "title": "Lista de tareas", "tradeoff": "Una lista agrupada por lo que hay que hacer (responder al agente, aprobar, tareas a mano) con una acción por renglón y el detalle desplegable: da sensación de avance y separa tipos de trabajo; parte la atención de una clienta en varios renglones (su pago, su mensaje)", "width": 1440, "height": 900 }
+  ]
+}

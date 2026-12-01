@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K&P Atención · Lista de tareas</title>
+<script>(function(){var s;try{s=localStorage.getItem('kyp-theme')}catch(e){}
+document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')})()</script>
+<style>
+:root{--bg:#F5F4F8;--surface:#fff;--sunken:#EEEBF5;--ink:#1C1930;--muted:#5A5670;--line:#DDD9E7;--strong:#8D88A3;--brand:#5B33C6;--onbrand:#fff;--soft:#ECE6FB;--softink:#4524A3;--focus:#0A58CA;--amber:#B85F00;--amberbg:#FFF0D6;--amberink:#7A4100;--ok:#146C3F;--okbg:#E2F4EA;--shadow:0 1px 2px rgba(28,25,48,.06),0 10px 28px rgba(28,25,48,.07);--font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color-scheme:light}
+[data-theme=dark]{--bg:#121019;--surface:#1B1826;--sunken:#25212F;--ink:#F0EDF8;--muted:#ABA6BD;--line:#332F42;--strong:#7A7590;--brand:#A58BFA;--onbrand:#160F2E;--soft:#2A2150;--softink:#D4C6FF;--focus:#8CC0FF;--amber:#F0A53A;--amberbg:#3A2A10;--amberink:#F6C777;--ok:#5FD39B;--okbg:#12301F;--shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.35);color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,ol,figure,blockquote{margin:0;padding:0}
+ul,ol{list-style:none}
+button,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px;border-radius:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 28px;min-height:64px}
+.brand{display:flex;align-items:center;gap:12px;font-weight:650;font-size:18px;letter-spacing:-.01em}
+.logo{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--brand);color:var(--onbrand);font-weight:750;font-size:14px;letter-spacing:.02em}
+.tools{display:flex;align-items:center;gap:16px}
+.test{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.test:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.theme{display:inline-flex;border:1.5px solid var(--strong);border-radius:999px;padding:2px;background:var(--surface)}
+.theme button{border:0;background:transparent;border-radius:999px;min-height:34px;padding:0 14px;font-size:14px;font-weight:600;color:var(--muted);cursor:pointer}
+.theme button[aria-pressed=true]{background:var(--brand);color:var(--onbrand)}
+.btn{font:600 17px/1.1 var(--font);min-height:52px;padding:0 22px;border-radius:12px;border:1.5px solid var(--strong);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;transition:background .15s,border-color .15s}
+.btn:hover{background:var(--sunken)}
+.btn.p{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
+.btn.p:hover{filter:brightness(1.1)}
+.btn.g{border-color:transparent;background:transparent;color:var(--softink)}
+.btn.g:hover{background:var(--soft)}
+.btn.s{min-height:44px;padding:0 16px;font-size:15px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+kbd{font:600 12px/1 var(--font);padding:3px 6px;border:1px solid currentColor;border-radius:5px;opacity:.75}
+.thumb{padding:0;border:1.5px solid var(--strong);background:#fff;border-radius:10px;cursor:pointer;overflow:hidden;flex:none;width:64px;height:86px;display:block}
+.thumb svg{width:100%;height:100%;display:block}
+.thumb:hover{border-color:var(--brand)}
+.avatar{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:var(--soft);color:var(--softink);font-weight:700;font-size:16px}
+.dot{display:inline-block;flex:none;width:11px;height:11px;border-radius:50%;vertical-align:baseline}
+.dot.ask{background:var(--amber)}
+.dot.rev{background:var(--brand)}
+.dot.wait{border:2px solid var(--strong);background:transparent}
+textarea{width:100%;min-height:110px;padding:14px 16px;border-radius:12px;border:1.5px solid var(--strong);background:var(--surface);font-size:17px;line-height:1.5;resize:vertical}
+.err{color:var(--amberink);background:var(--amberbg);padding:8px 12px;border-radius:8px;font-size:15px}
+.quote{background:var(--sunken);border-radius:14px;padding:16px 20px;font-size:18px;line-height:1.55}
+.lbl{font-size:14px;font-weight:600;color:var(--muted);margin-bottom:6px}
+#toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:12px 20px;border-radius:12px;font-size:16px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:90vw;z-index:50}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+dialog{border:0;border-radius:18px;padding:24px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);max-width:92vw}
+dialog::backdrop{background:rgba(10,8,20,.55)}
+.rcbig{width:300px;height:400px;margin:0 auto 16px;border:1.5px solid var(--strong);border-radius:12px;overflow:hidden;background:#fff}
+.rcbig svg{width:100%;height:100%;display:block}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+body{display:grid;grid-template-rows:auto 1fr;height:100vh;overflow:hidden}
+main{overflow:auto;padding:12px 24px 64px;display:flex;justify-content:center}
+.wrap{width:100%;max-width:820px;display:flex;flex-direction:column;gap:36px}
+.hd h1{font-size:34px;letter-spacing:-.02em;line-height:1.15}
+.hd p{color:var(--muted);font-size:18px;margin-top:6px}
+.bar{height:8px;border-radius:99px;background:var(--sunken);margin-top:16px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand);width:0;transition:width .3s}
+.g h2{font-size:20px;margin-bottom:4px;letter-spacing:-.01em}
+.g .sub{color:var(--muted);font-size:15px;margin-bottom:12px}
+.list{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);overflow:hidden}
+.it{border-top:1px solid var(--line)}
+.it:first-child{border-top:0}
+.line{display:flex;align-items:center;gap:14px;padding:10px 16px 10px 20px;min-height:72px}
+.ck{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid var(--strong);display:grid;place-items:center;color:var(--onbrand)}
+.done .ck{background:var(--ok);border-color:var(--ok);color:#fff}
+.ck svg{width:16px;height:16px;opacity:0}
+.done .ck svg{opacity:1}
+.tgl{flex:1;min-width:0;text-align:left;background:transparent;border:0;padding:10px 8px;border-radius:10px;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:52px}
+.tgl:hover{background:var(--sunken)}
+.tgl .txt{flex:1;min-width:0;font-size:18px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tgl b{font-weight:650}
+.tgl .chev{flex:none;color:var(--muted);transition:transform .2s}
+.tgl[aria-expanded=true] .chev{transform:rotate(90deg)}
+.done .txt{color:var(--muted)}
+.line .btn{flex:none;min-height:48px;min-width:120px}
+.det{padding:4px 24px 22px 62px;display:flex;flex-direction:column;gap:14px;font-size:17px}
+.det[hidden]{display:none}
+.pay{display:flex;gap:16px;align-items:center}
+.pay b{display:block;font-size:20px}
+.pay span{color:var(--muted);font-size:16px}
+.det .row{display:flex;gap:10px;flex-wrap:wrap}
+.det .opts{display:grid;gap:10px}
+.det .opts .btn{justify-content:flex-start;text-align:left;min-height:52px}
+.hint{color:var(--muted);font-size:15px}
+.all{text-align:center;color:var(--ok);font-weight:600;font-size:18px}
+@media (max-width:700px){.line{flex-wrap:wrap}.line .btn{width:100%}.det{padding-left:20px}.test{display:none}.top{padding:12px 16px}}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="rc" viewBox="0 0 90 120"><rect width="90" height="120" fill="#fff"/><rect width="90" height="30" fill="#E3EEF9"/><circle cx="16" cy="15" r="7" fill="#1E8A5A"/><path d="M12.5 15l2.5 2.6 4.6-5" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="28" y="18" font-size="8" font-family="Arial,sans-serif" font-weight="700" fill="#24415E">Transferencia</text><text x="10" y="50" font-size="7" font-family="Arial,sans-serif" fill="#5B6675">Monto</text><text x="10" y="64" font-size="14" font-family="Arial,sans-serif" font-weight="700" fill="#1B2430">$120.000</text><rect x="10" y="76" width="70" height="3" rx="1.5" fill="#D3D9E2"/><rect x="10" y="86" width="52" height="3" rx="1.5" fill="#D3D9E2"/><rect x="10" y="96" width="62" height="3" rx="1.5" fill="#D3D9E2"/><rect x="10" y="106" width="40" height="3" rx="1.5" fill="#D3D9E2"/></symbol></svg>
+<header class="top"><div class="brand"><span class="logo" aria-hidden="true">K&amp;P</span><span>Atención</span></div><div class="tools"><p class="test">Modo prueba: aprobar no envía nada</p><div class="theme" role="group" aria-label="Tema de color"><button type="button" data-t="light" aria-pressed="true">Claro</button><button type="button" data-t="dark" aria-pressed="false">Oscuro</button></div></div></header>
+<main id="main"><div class="wrap">
+<header class="hd"><h1>Lo que hay que hacer ahora</h1><p id="prog" aria-live="polite"></p><div class="bar" role="progressbar" aria-label="Avance de hoy" aria-valuemin="0" aria-valuemax="7" id="pb"><i id="pf"></i></div></header>
+<div id="groups"></div>
+</div></main>
+
+<p id="toast" role="status" aria-live="polite"></p>
+<dialog id="rcd" aria-label="Comprobante"><div class="rcbig"><svg viewBox="0 0 90 120"><use href="#rc"/></svg></div><p style="text-align:center;margin-bottom:16px">Comprobante de $120.000 · Operación 0048213</p><div style="text-align:center"><button class="btn p" id="rcx" type="button">Cerrar</button></div></dialog>
+<script>
+var root=document.documentElement;
+function setTheme(t,save){root.dataset.theme=t;document.querySelectorAll('.theme button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.t===t)});if(save){try{localStorage.setItem('kyp-theme',t)}catch(e){}}}
+setTheme(root.dataset.theme);
+document.querySelectorAll('.theme button').forEach(function(b){b.addEventListener('click',function(){setTheme(b.dataset.t,true)})});
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('on')},3600)}
+var rcd=document.getElementById('rcd'),rcFrom=null;
+document.addEventListener('click',function(e){var b=e.target.closest('[data-rc]');if(b){rcFrom=b;rcd.showModal()}});
+document.getElementById('rcx').onclick=function(){rcd.close()};
+rcd.addEventListener('close',function(){if(rcFrom&&document.contains(rcFrom))rcFrom.focus()});
+function typing(e){return /^(TEXTAREA|INPUT)$/.test(e.target.tagName)||document.querySelector('dialog[open]')}
+var THUMB='<button type="button" class="thumb" data-rc aria-label="Ver comprobante de $120.000 en grande"><svg viewBox="0 0 90 120"><use href="#rc"/></svg></button>';
+
+var G=[
+{h:'Responderle algo al agente',s:'El agente no sabe qué hacer y te pregunta.',btn:'Responder',items:[
+ {id:'agus',who:'Agustina Ferreyra',what:'¿Le digo que espere al próximo vivo?',kind:'ask',
+  said:'“Si espero al próximo vivo me sale gratis el envío?”',opts:['Que espere al próximo vivo y le sumamos lo nuevo ahí','Que lo despachemos ahora, con el envío a su cargo','Que le consulto a Katia y le aviso hoy']}]},
+{h:'Aprobar respuestas',s:'Mensajes listos para la clienta. Revisalos y aprobá.',btn:'Aprobar',items:[
+ {id:'lucia-m',who:'Lucía Benítez',what:'Confirmarle que llegó su pago',kind:'msg',msg:'Hola Lu, ya vi tu transferencia de $120.000 y quedó cargada en la bolsa G1947. Seguís con la bolsa abierta: avisame cuando quieras cerrarla.'},
+ {id:'camila-m',who:'Camila Rossi',what:'Avisarle que sumamos las 4 musculosas beige',kind:'msg',msg:'Listo Cami, ya sumé las 4 musculosas beige a tu bolsa G2031. Cualquier cosa me avisás.'},
+ {id:'romina-m',who:'Romina Paz',what:'Contestarle a su “Ok” del recordatorio',kind:'msg',msg:'Genial Romi, quedo atenta a tu comprobante.'}]},
+{h:'Tareas a mano en PampaServers',s:'Las hacés vos en PampaServers y marcás que están hechas.',btn:'Ya lo hice',items:[
+ {id:'lucia-t',who:'Lucía Benítez',what:'Registrar el pago de $120.000',kind:'task',pay:1},
+ {id:'camila-t',who:'Camila Rossi',what:'Sumar 4 musculosas beige a la bolsa',kind:'task',info:'4 × Musculosa beige · bolsa G2031',note:'Pidió las del vivo de ayer.'},
+ {id:'sofia-t',who:'Sofía Giménez',what:'Pasar a despacho su bolsa',kind:'task',info:'Bolsa G1990 · saldo en $0 · datos de envío completos',note:'Avisó que cerraba la bolsa y ya mandó el comprobante.'}]}
+];
+var state={},open=null,sub={},N=0;
+G.forEach(function(g){N+=g.items.length});
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;')}
+function detail(it){
+ if(state[it.id])return '<p class="hint">Hecho. En modo prueba no se envió ni se cargó nada.</p>';
+ var h='';
+ if(it.kind==='ask'){h+='<p class="hint">Ella escribió '+it.said+'</p><div class="opts" role="group" aria-label="Opciones">'+it.opts.map(function(o,i){return '<button type="button" class="btn" data-o="'+it.id+'">'+o+'</button>'}).join('')+'</div>';
+  h+=sub[it.id]==='own'?'<label class="hint" for="tx-'+it.id+'">Tu respuesta</label><textarea id="tx-'+it.id+'"></textarea><p class="err" role="alert" hidden data-er>Escribí una respuesta o elegí una opción.</p><div class="row"><button type="button" class="btn p" data-save="'+it.id+'">Guardar respuesta</button></div>':'<div class="row"><button type="button" class="btn g s" data-own="'+it.id+'">Escribir otra respuesta</button></div>'}
+ if(it.kind==='msg'){
+  if(sub[it.id]==='edit')h+='<label class="hint" for="tx-'+it.id+'">Mensaje a la clienta</label><textarea id="tx-'+it.id+'">'+esc(it.msg)+'</textarea><p class="err" role="alert" hidden data-er>El mensaje no puede quedar vacío.</p><div class="row"><button type="button" class="btn p" data-save="'+it.id+'">Guardar y aprobar</button><button type="button" class="btn" data-x="'+it.id+'">Cancelar</button></div>';
+  else if(sub[it.id]==='later')h+='<label class="hint" for="tx-'+it.id+'">¿Por qué lo dejás para después? (obligatorio)</label><textarea id="tx-'+it.id+'"></textarea><p class="err" role="alert" hidden data-er>Escribí el motivo para poder dejarlo pendiente.</p><div class="row"><button type="button" class="btn p" data-save="'+it.id+'">Dejar pendiente</button><button type="button" class="btn" data-x="'+it.id+'">Cancelar</button></div>';
+  else h+='<p class="quote">'+esc(it.msg)+'</p><div class="row"><button type="button" class="btn s" data-edit="'+it.id+'">Cambiar el mensaje</button><button type="button" class="btn g s" data-later="'+it.id+'">Dejar para después</button></div>'}
+ if(it.kind==='task'){
+  if(it.pay)h+='<div class="pay">'+THUMB+'<div><b>$120.000</b><span>Cuenta kyp.estudio · Operación 0048213</span></div></div>';
+  else h+='<p><b>'+it.info+'</b></p><p class="hint">'+it.note+'</p>';
+  h+='<p class="hint">Cuando lo termines en PampaServers, tocá “Ya lo hice”.</p>'}
+ return h}
+function render(){
+ var d=Object.keys(state).filter(function(k){return state[k]===1}).length;
+ document.getElementById('prog').textContent=d===N?'Terminaste todo por ahora.':d+' de '+N+' hechas';
+ document.getElementById('pf').style.width=(d/N*100)+'%';document.getElementById('pb').setAttribute('aria-valuenow',d);
+ document.getElementById('groups').innerHTML='<div style="display:flex;flex-direction:column;gap:36px">'+G.map(function(g){
+  var left=g.items.filter(function(i){return !state[i.id]}).length;
+  return '<section class="g" aria-labelledby="h-'+g.h.length+'"><h2 id="h-'+g.h.length+'">'+g.h+' <span class="hint" style="font-weight:500">· '+(left?left+' por hacer':'todo hecho')+'</span></h2><p class="sub">'+g.s+'</p><ul class="list">'+g.items.map(function(it){
+   var dn=state[it.id]===1,ex=open===it.id;
+   return '<li class="it'+(dn?' done':'')+'"><div class="line"><span class="ck" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><button type="button" class="tgl" data-t="'+it.id+'" aria-expanded="'+ex+'" aria-controls="d-'+it.id+'"><span class="txt"><b>'+it.who+'</b> · '+it.what+(dn?' <span class="sr">(hecha)</span>':'')+'</span><svg class="chev" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M6 3l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>'+
+    (dn?'<button type="button" class="btn g" data-undo="'+it.id+'">Deshacer</button>':'<button type="button" class="btn" data-main="'+it.id+'">'+g.btn+'</button>')+
+    '</div><div class="det" id="d-'+it.id+'"'+(ex?'':' hidden')+'>'+(ex?detail(it):'')+'</div></li>'}).join('')+'</ul></section>'}).join('')+(d===N?'<p class="all">No queda nada para hacer.</p>':'')+'</div>';
+}
+function find(id){var r;G.forEach(function(g){g.items.forEach(function(i){if(i.id===id)r=i})});return r}
+function keep(sel){render();var e=document.querySelector(sel);e&&e.focus()}
+function complete(id,msg){state[id]=1;sub[id]=null;toast(msg);open=null;keep('[data-t="'+id+'"]')}
+document.getElementById('groups').addEventListener('click',function(e){
+ var b=e.target.closest('button');if(!b)return;var D=b.dataset,it;
+ if(D.t){open=open===D.t?null:D.t;keep('[data-t="'+D.t+'"]')}
+ else if(D.main){it=find(D.main);
+  if(it.kind==='ask'){open=it.id;keep('[data-o="'+it.id+'"]')}
+  else complete(D.main,it.kind==='msg'?'Aprobada. En modo prueba no se envió nada.':'Marcada como hecha.')}
+ else if(D.o){complete(D.o,'Respuesta guardada. El agente va a armar la propuesta.')}
+ else if(D.undo){delete state[D.undo];keep('[data-main="'+D.undo+'"]')}
+ else if(D.own){sub[D.own]='own';keep('#tx-'+D.own)}
+ else if(D.edit){sub[D.edit]='edit';keep('#tx-'+D.edit)}
+ else if(D.later){sub[D.later]='later';keep('#tx-'+D.later)}
+ else if(D.x){sub[D.x]=null;keep('[data-t="'+D.x+'"]')}
+ else if(D.save){var t=document.getElementById('tx-'+D.save);if(!t.value.trim()){b.closest('.det').querySelector('[data-er]').hidden=false;t.focus();return}
+  var m=sub[D.save];complete(D.save,m==='later'?'Quedó pendiente.':m==='edit'?'Aprobada con tus cambios. En modo prueba no se envió nada.':'Respuesta guardada. El agente va a armar la propuesta.');}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&open&&!document.querySelector('dialog[open]')){var o=open;open=null;keep('[data-t="'+o+'"]')}});
+render();
+</script>
+</body></html>
