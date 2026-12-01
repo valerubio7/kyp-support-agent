@@ -1,4 +1,5 @@
 // Cliente del panel: una tarjeta por caso. Sin framework; render por plantillas con `esc` en todo texto que viene del servidor.
+import { guard, latest, refreshDetail, settle } from './flow.js';
 import { type Action, type InboxItem, type Step, ageText, buildEdits, editableFields, esc, initials, keyAction, money, proposalText, queue, waitText } from './format.js';
 
 interface Msg { id: number; direction: string; kind: string; body: string | null; transcript: string | null; media_mimetype: string | null; media_url: string | null; sent_at: string | null }
@@ -17,6 +18,7 @@ type Mode = 'view' | 'edit' | 'later';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const card = $('card');
+const inflight = guard(), detailTok = latest();
 const state = { items: [] as Item[], handled: {} as Record<number, number | null>, curId: null as number | null, detail: null as Detail | null, mode: 'view' as Mode, changed: false };
 
 // ---- tema ----
@@ -56,7 +58,10 @@ async function open(id: number | null) {
   state.curId = id;
   state.mode = 'view';
   state.changed = false;
-  state.detail = id === null ? null : (await api<Detail>(`/api/cases/${id}`)).data;
+  const t = detailTok.next();
+  const detail = id === null ? null : (await api<Detail>(`/api/cases/${id}`)).data;
+  if (!detailTok.ok(t)) return; // otro open() salió después: esta respuesta es vieja
+  state.detail = detail;
   render();
   $('who')?.focus();
 }
@@ -64,13 +69,14 @@ async function go(d: number) {
   const r = rest(), n = idx() + d;
   if (n >= 0 && n < r.length) await open(r[n]!.case_id);
 }
-/** Marca el caso como atendido y pasa al siguiente (o al anterior si era el último). */
-async function advance(msg: string) {
-  const r = rest(), i = idx(), cur = r[i];
-  if (cur) state.handled[cur.case_id] = cur.plan_version;
+/** Marca como atendido el caso para el que se mandó el pedido; solo navega si ese caso sigue abierto. */
+async function advance(caseId: number, planVersion: number | null, msg: string) {
+  const r = rest(), i = r.findIndex((x) => x.case_id === caseId);
+  const { navigate } = settle(state, caseId, planVersion);
   toast(msg);
   const next = r[i + 1] ?? r[i - 1];
   await loadInbox();
+  if (!navigate) return render(); // el usuario ya está en otro caso: no se lo toca
   await open(next && rest().some((x) => x.case_id === next.case_id) ? next.case_id : (rest()[0]?.case_id ?? null));
 }
 
@@ -150,12 +156,18 @@ function wire(d: Detail, steps: Step[], ask: Question | undefined) {
   click('edit', () => setMode('edit'));
   click('later', () => setMode('later'));
   click('back', () => { state.mode = 'view'; render(); (document.getElementById('edit') ?? document.getElementById('later'))?.focus(); });
-  const post = async (path: string, body: unknown, ok: string) => {
-    const { status, data } = await api<{ message?: string; error?: string }>(`/api/cases/${d.case.id}/${path}`, body);
-    if (status === 409 && data.error === 'plan_changed') { state.changed = true; state.mode = 'view'; return render(); }
-    if (status >= 400) return document.getElementById('er') ? showError(data.message ?? 'No se pudo guardar. Probá de nuevo.') : toast(data.message ?? 'No se pudo guardar. Probá de nuevo.');
-    await advance(ok);
-  };
+  const caseId = d.case.id, planVersion = d.plan?.version ?? null;
+  const post = (path: string, body: unknown, ok: string) => inflight.run(`${caseId}:${path}`, async () => {
+    const lock = (on: boolean) => document.querySelectorAll<HTMLButtonElement>('#approve,#ok,[data-o]').forEach((b) => (b.disabled = on));
+    const here = () => state.curId === caseId; // la respuesta puede llegar con otro caso abierto
+    lock(true);
+    try {
+      const { status, data } = await api<{ message?: string; error?: string }>(`/api/cases/${caseId}/${path}`, body);
+      if (status === 409 && data.error === 'plan_changed') { if (!here()) return; state.changed = true; state.mode = 'view'; return render(); } // aviso "el plan cambió"; no se registró nada
+      if (status >= 400) { lock(false); return here() && document.getElementById('er') ? showError(data.message ?? 'No se pudo guardar. Probá de nuevo.') : toast(data.message ?? 'No se pudo guardar. Probá de nuevo.'); }
+      await advance(caseId, planVersion, ok);
+    } catch { lock(false); toast('No se pudo conectar. Probá de nuevo.'); }
+  });
   const answer = (text: string) => post('answer', { step_id: ask!.step_id, answer: text }, 'Respuesta guardada. El agente va a armar la propuesta.');
   click('approve', () => post('approve', { plan_version: d.plan!.version }, 'Aprobada. En modo prueba no se envió nada.'));
   document.querySelectorAll<HTMLElement>('[data-o]').forEach((b) => (b.onclick = () => void answer(ask!.options![Number(b.dataset.o)]!)));
@@ -168,7 +180,9 @@ function wire(d: Detail, steps: Step[], ask: Question | undefined) {
     }
     const values: Record<string, string> = {};
     document.querySelectorAll<HTMLInputElement>('[data-f]').forEach((el) => (values[el.dataset.f!] = el.value));
-    return post('approve', { plan_version: d.plan!.version, edits: buildEdits(steps, values) }, 'Aprobada con tus cambios. En modo prueba no se envió nada.');
+    const { edits, error } = buildEdits(steps, values);
+    if (error) return showError(error);
+    return post('approve', { plan_version: d.plan!.version, edits }, 'Aprobada con tus cambios. En modo prueba no se envió nada.');
   });
 }
 
@@ -238,11 +252,8 @@ document.addEventListener('keydown', (ev) => {
 async function onInbox() {
   await loadInbox();
   const d = state.detail, item = state.items.find((i) => i.case_id === state.curId);
-  if (d?.plan && item && item.plan_version !== null && item.plan_version !== d.plan.version) state.changed = true; // aviso: el plan no se cambia por debajo
-  else if (d && state.mode === 'view' && dr.hidden && state.curId !== null) {
-    const fresh = (await api<Detail>(`/api/cases/${state.curId}`)).data;
-    if (fresh.plan?.version === d.plan?.version) state.detail = fresh;
-  }
+  if (d?.plan && item && item.plan_version !== null && item.plan_version !== d.plan.version) state.changed = true; // el plan del servidor es otro: se avisa y no se cambia el que se está mirando
+  else if (d && state.mode === 'view' && dr.hidden) await refreshDetail(state, detailTok, async (id) => (await api<Detail>(`/api/cases/${id}`)).data);
   if (state.mode === 'view' && dr.hidden) render();
   else $('count').innerHTML = rest().length ? `<b>${idx() + 1} de ${rest().length}</b> por revisar` : '';
   if (state.changed) $('notice')?.removeAttribute('hidden');

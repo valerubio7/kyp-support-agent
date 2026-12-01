@@ -66,20 +66,24 @@ export function editableFields(s: Pick<Step, 'type' | 'action' | 'payload'>): Fi
   return []; // update_shipping: `fields` es un objeto; se aprueba tal cual o se deja para después
 }
 
-/** Solo lo que cambió: `{ [stepId]: { campo: valor } }`. `values` viene como `"<stepId>.<campo>" → texto`. */
+/** Solo lo que cambió: `{ [stepId]: { campo: valor } }`. `values` viene como `"<stepId>.<campo>" → texto`. Un monto vacío o no numérico no se manda: `error` dice por qué. */
 export function buildEdits(steps: Step[], values: Record<string, string>) {
   const edits: Record<string, Record<string, unknown>> = {};
   for (const s of steps) {
     for (const f of editableFields(s)) {
       const raw = values[`${s.id}.${f.key}`];
       if (raw === undefined) continue;
-      const next = f.kind === 'number' ? Number(raw.replace(',', '.')) : raw.trim();
+      let next: string | number = raw.trim();
+      if (f.kind === 'number') {
+        next = next === '' ? NaN : Number(next.replace(',', '.'));
+        if (!Number.isFinite(next)) return { edits: {}, error: `${f.label}: escribí un número válido.` };
+      }
       if (next === (s.payload[f.key] ?? (f.kind === 'number' ? 0 : ''))) continue;
       if (f.kind !== 'number' && next === '' && s.payload[f.key] === undefined) continue;
       (edits[String(s.id)] ??= {})[f.key] = next;
     }
   }
-  return edits;
+  return { edits, error: null as string | null };
 }
 
 /** Cola de casos "por revisar": los ya aprobados o resueltos en esta sesión (con esa versión del plan) no vuelven. */

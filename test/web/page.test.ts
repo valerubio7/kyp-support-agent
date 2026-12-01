@@ -50,9 +50,20 @@ describe('cliente: funciones puras', () => {
 
   it('buildEdits manda solo lo que cambió y solo campos de la lista blanca', () => {
     const steps = [step({ id: 5, action: 'register_payment', payload: { amount: 1000, account: 'MP' } }), step({ id: 6, type: 'customer_message', payload: { text: 'Hola' } })];
-    expect(buildEdits(steps, { '5.amount': '1500', '5.account': 'MP', '5.operation_number': '', '6.text': 'Hola' })).toEqual({ '5': { amount: 1500 } });
-    expect(buildEdits(steps, { '6.text': ' Chau ', '5.id': '9' })).toEqual({ '6': { text: 'Chau' } });
+    expect(buildEdits(steps, { '5.amount': '1500', '5.account': 'MP', '5.operation_number': '', '6.text': 'Hola' })).toEqual({ edits: { '5': { amount: 1500 } }, error: null });
+    expect(buildEdits(steps, { '6.text': ' Chau ', '5.id': '9' })).toEqual({ edits: { '6': { text: 'Chau' } }, error: null });
     expect(editableFields(step({ action: 'update_shipping' }))).toEqual([]);
+  });
+
+  it('buildEdits rechaza un monto vacío o no numérico en vez de mandar 0 o NaN', () => {
+    const steps = [step({ id: 5, action: 'register_payment', payload: { amount: 1000, account: 'MP' } })];
+    for (const bad of ['', '  ', 'abc', '12abc', 'Infinity']) {
+      const r = buildEdits(steps, { '5.amount': bad });
+      expect(r.edits).toEqual({});
+      expect(r.error).toBe('Monto: escribí un número válido.');
+    }
+    expect(buildEdits(steps, { '5.amount': '1.500,5' }).error).toBe('Monto: escribí un número válido.');
+    expect(buildEdits(steps, { '5.amount': '1500,5' })).toEqual({ edits: { '5': { amount: 1500.5 } }, error: null });
   });
 
   it('la cola salta lo aprobado y lo ya atendido con esa versión del plan', () => {
