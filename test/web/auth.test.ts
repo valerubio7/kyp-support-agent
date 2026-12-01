@@ -123,6 +123,31 @@ describe('panel auth (S1)', () => {
     expect((await login(app, 'correcta', '10.0.0.77')).statusCode).toBe(429);
   });
 
+  it('X-Forwarded-For no evade el límite', async () => {
+    const app = server();
+    for (let i = 0; i < 5; i++)
+      await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': `9.9.9.${i}` }, payload: 'password=mala', remoteAddress: '10.0.0.30' });
+    const r = await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': '1.1.1.1' }, payload: 'password=correcta', remoteAddress: '10.0.0.30' });
+    expect(r.statusCode).toBe(429);
+  });
+
+  it('cookie con exp no numérico, ausente o payload que no es objeto → rechazada', async () => {
+    const app = server();
+    for (const body of [{ exp: String(clock + 1e6) }, { iat: clock }, [1], null]) {
+      const p = Buffer.from(JSON.stringify(body)).toString('base64url');
+      const sig = createHmac('sha256', SECRET).update(p).digest('base64url');
+      expect((await app.inject({ url: '/', headers: { cookie: `kyp_session=${p}.${sig}` } })).statusCode).toBe(302);
+    }
+  });
+
+  it('el login emite una cookie nueva aunque llegue una (sin fijación de sesión)', async () => {
+    const app = server();
+    const old = await goodCookie(app);
+    clock += 1000;
+    const res = await app.inject({ method: 'POST', url: '/login', headers: { ...form, cookie: old }, payload: 'password=correcta', remoteAddress: '10.0.0.40' });
+    expect(cookieOf(res)).not.toBe(old);
+  });
+
   it('POST /logout: mismo origen limpia la cookie; cross-origin → 403 y la sesión sigue', async () => {
     const app = server();
     const cookie = await goodCookie(app);
