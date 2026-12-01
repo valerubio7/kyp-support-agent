@@ -104,11 +104,6 @@ export function panelAuth({ passwordHash, sessionSecret, insecureCookie = false,
     scope.post('/logout', { preHandler: requireSameOrigin }, async (_req, reply) =>
       reply.header('set-cookie', makeCookie('', 0)).redirect('/login'),
     );
-
-    // Placeholder: la bandeja la reemplaza en T4.
-    scope.get('/', { preHandler: requireSession }, async (_req, reply) =>
-      reply.type('text/html; charset=utf-8').send(page('Panel', '<h1>Panel</h1><form method="post" action="/logout"><button type="submit">Salir</button></form>')),
-    );
   };
 
   return { plugin, requireSession, requireSameOrigin };

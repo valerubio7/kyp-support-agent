@@ -12,6 +12,7 @@ import { buildServer } from './platform/http.js';
 import { runMigrations } from './platform/migrate.js';
 import { panelApi } from './web/api.js';
 import { panelAuth } from './web/auth.js';
+import { panelPage } from './web/page.js';
 import { createGroq } from './transcription/groq/client.js';
 
 let config;
@@ -47,6 +48,7 @@ const app = buildServer({
   pool,
   routes: [
     auth.plugin,
+    panelPage(auth),
     panelApi({ pool, backoffice, mediaDir: config.MEDIA_DIR, requireSession: auth.requireSession, requireSameOrigin: auth.requireSameOrigin }),
     wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) }),
   ],

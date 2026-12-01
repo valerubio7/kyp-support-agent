@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'bun:test';
 import { createHmac } from 'node:crypto';
 import { buildServer } from '../../src/platform/http.js';
 import { panelAuth } from '../../src/web/auth.js';
+import { panelPage } from '../../src/web/page.js';
 
 const SECRET = 'x'.repeat(40);
 let hash: string;
@@ -14,7 +15,7 @@ const stubPool = { query: async () => ({}) } as unknown as pg.Pool;
 let clock = 1_700_000_000_000;
 function server(o: { secret?: string; insecure?: boolean } = {}) {
   const auth = panelAuth({ passwordHash: hash, sessionSecret: o.secret ?? SECRET, insecureCookie: o.insecure, now: () => clock });
-  return buildServer({ pool: stubPool, routes: [auth.plugin] });
+  return buildServer({ pool: stubPool, routes: [auth.plugin, panelPage(auth)] });
 }
 const form = { 'content-type': 'application/x-www-form-urlencoded' };
 const login = (app: ReturnType<typeof server>, password: string, ip = '10.0.0.1') =>
@@ -62,7 +63,7 @@ describe('panel auth (S1)', () => {
     expect(anon.headers.location).toBe('/login');
     const ok = await app.inject({ url: '/', headers: { cookie: await goodCookie(app) } });
     expect(ok.statusCode).toBe(200);
-    expect(ok.body).toContain('Panel');
+    expect(ok.body).toContain('Atención');
   });
 
   it('cookie manipulada, mal formada, vencida o firmada con otro secreto → rechazada', async () => {
@@ -100,7 +101,7 @@ describe('panel auth (S1)', () => {
     expect(res.statusCode).toBe(401);
     expect(res.headers['content-type']).toContain('application/json');
     expect(res.json()).toEqual({ ok: false, error: 'unauthorized' });
-    const ok = await app.inject({ url: '/api/x', headers: { cookie: cookieOf(await login(buildServer({ pool: stubPool, routes: [auth.plugin] }), 'correcta')) } });
+    const ok = await app.inject({ url: '/api/x', headers: { cookie: cookieOf(await login(buildServer({ pool: stubPool, routes: [auth.plugin, panelPage(auth)] }), 'correcta')) } });
     expect(ok.statusCode).toBe(200);
   });
 

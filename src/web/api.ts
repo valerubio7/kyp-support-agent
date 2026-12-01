@@ -46,6 +46,16 @@ function withSegments(rows: StepRow[]) {
 }
 const asStep = (s: StepRow, payload = s.payload) => ({ type: s.type, ...(s.action ? { action: s.action } : {}), ...payload });
 
+/** Lista blanca de campos editables al aprobar, por tipo de paso (mensaje) o por acción (manual / backoffice_change). */
+const EDITABLE: Record<string, string[]> = {
+  customer_message: ['text'],
+  register_payment: ['amount', 'account', 'operation_number', 'group_id'],
+  dispatch: ['group_id'],
+  team_task: ['description', 'details'],
+  update_shipping: ['fields'],
+  create_ticket: ['ticket_type', 'summary'],
+};
+
 const approveBody = z.object({ plan_version: z.int().positive(), edits: z.record(z.string(), z.record(z.string(), z.unknown())).optional() });
 const pendingBody = z.object({ reason: z.string().trim().min(1).max(500) });
 const answerBody = z.object({
@@ -97,7 +107,7 @@ export function panelApi({ pool, backoffice, mediaDir, requireSession, requireSa
       // bucket/rank en SQL: la prioridad de S2 vive en un solo lugar.
       const base = `
         WITH c AS (
-          SELECT c.id, c.status, c.updated_at, c.last_viewed_plan_version, cu.name, cu.phone, p.version AS plan_version, p.wants_now,
+          SELECT c.id, c.status, c.updated_at, c.last_viewed_plan_version, cu.name, cu.phone, p.version AS plan_version, p.wants_now, EXISTS (SELECT 1 FROM approvals ap WHERE ap.plan_id = c.current_plan_id) AS approved,
                  CASE
                    WHEN c.status = 'needs_answer' THEN 'attention'
                    WHEN c.status = 'to_review' THEN 'attention'
@@ -128,6 +138,7 @@ export function panelApi({ pool, backoffice, mediaDir, requireSession, requireSa
           updated_at: r.updated_at,
           age_seconds: r.age_seconds,
           plan_version: r.plan_version,
+          approved: r.approved, // el tramo ya se aprobó (el caso sigue en la bandeja: aprobar no cambia el estado)
           plan_changed: r.last_viewed_plan_version > 0 && r.plan_version > r.last_viewed_plan_version,
         })),
       };
@@ -206,13 +217,17 @@ export function panelApi({ pool, backoffice, mediaDir, requireSession, requireSa
         // El lock del caso serializa con savePlan y con otra aprobación: la versión que se compara es la que queda.
         const c = (
           await client.query(
-            `SELECT c.customer_id, c.current_plan_id, p.version, p.wants_now FROM cases c LEFT JOIN plans p ON p.id = c.current_plan_id WHERE c.id = $1 FOR UPDATE OF c`,
+            `SELECT c.customer_id, c.status, c.current_plan_id, p.version, p.wants_now FROM cases c LEFT JOIN plans p ON p.id = c.current_plan_id WHERE c.id = $1 FOR UPDATE OF c`,
             [id],
           )
         ).rows[0];
         if (!c) {
           await client.query('ROLLBACK');
           return fail(reply, 404, 'not_found', 'No existe ese caso.');
+        }
+        if (c.status === 'resolved' || c.status === 'pending') {
+          await client.query('ROLLBACK');
+          return fail(reply, 409, c.status, c.status === 'resolved' ? 'El caso ya está resuelto.' : 'El caso está pendiente: retomalo antes de aprobar.');
         }
         if (c.version !== plan_version) {
           await client.query('ROLLBACK');
@@ -247,17 +262,16 @@ export function panelApi({ pool, backoffice, mediaDir, requireSession, requireSa
         for (const [stepId, patch] of Object.entries(edits)) {
           const s = segment.find((x) => x.id === stepId);
           if (!s) reasons.push(`El paso ${stepId} no está en el tramo que se aprueba.`);
-          else if (s.type === 'customer_message') {
-            const extra = Object.keys(patch).filter((k) => k !== 'text');
-            if (extra.length) reasons.push(`Del mensaje a la clienta solo se puede editar el texto (no ${extra.join(', ')}).`);
+          else if (!EDITABLE[s.type === 'customer_message' ? s.type : (s.action ?? '')]) reasons.push(`Los pasos de tipo "${s.type}" no se pueden editar (paso ${stepId}).`);
+          else {
+            const allowed = EDITABLE[s.type === 'customer_message' ? s.type : s.action!]!;
+            const extra = Object.keys(patch).filter((k) => !allowed.includes(k));
+            if (extra.length) reasons.push(`Del paso ${stepId} solo se puede editar ${allowed.join(', ')} (no ${extra.join(', ')}).`);
             else payloads.set(s.id, { ...s.payload, ...patch });
-          } else if (s.type === 'manual' || s.type === 'backoffice_change') {
-            if ('type' in patch || 'action' in patch) reasons.push(`El paso ${stepId} no puede cambiar de tipo ni de acción.`);
-            else payloads.set(s.id, { ...s.payload, ...patch });
-          } else reasons.push(`Los pasos de tipo "${s.type}" no se pueden editar (paso ${stepId}).`);
+          }
         }
-        const proposed = segment.map((s) => ({ id: Number(s.id), ...asStep(s) }));
-        const approved = segment.map((s) => ({ id: Number(s.id), ...asStep(s, payloads.get(s.id)) }));
+        const proposed = segment.map((s) => ({ ...asStep(s), id: Number(s.id) }));
+        const approved = segment.map((s) => ({ ...asStep(s, payloads.get(s.id)), id: Number(s.id) })); // id al final: nada editado lo pisa
         const edited = JSON.stringify(proposed) !== JSON.stringify(approved);
         if (!reasons.length && edited) {
           // Se valida el plan restante completo con las ediciones: forma, lista blanca, orden y reglas de contenido.

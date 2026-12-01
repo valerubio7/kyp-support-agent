@@ -318,6 +318,65 @@ describe('POST /api/cases/:id/approve (S4, reglas 5, 6 y 8)', () => {
     expect(g.json().reasons.join(' ')).toContain('guía');
   });
 
+  it('lista blanca por tipo de paso: claves ajenas (id, type, receipt_message_id...) dan 422 y no registran', async () => {
+    const k = await seedCase();
+    const ids = await stepIds(k.planId);
+    const bad: [string, Record<string, Record<string, unknown>>][] = [
+      ['id en un pago', { [ids[0]!]: { id: 5 } }],
+      ['type en un pago', { [ids[0]!]: { type: 'wait' } }],
+      ['receipt_message_id en un pago', { [ids[0]!]: { receipt_message_id: '1' } }],
+      ['id en un mensaje', { [ids[1]!]: { id: 7, text: 'Hola de nuevo' } }],
+    ];
+    for (const [name, edits] of bad) {
+      const r = await approve(k.caseId, { plan_version: 1, edits });
+      expect([name, r.statusCode, r.json().error]).toEqual([name, 422, 'invalid_edits']);
+      expect(r.json().message).toContain('solo se puede editar');
+    }
+    expect((await pool.query('SELECT count(*) FROM approvals')).rows[0].count).toBe('0');
+  });
+
+  it('lista blanca: los campos permitidos de cada tipo se aprueban y el id queda el del paso', async () => {
+    const k = await seedCase(plan({ steps: [
+      { type: 'manual', action: 'register_payment', amount: 1000, account: 'MP' },
+      { type: 'manual', action: 'dispatch', group_id: 'g1' },
+      { type: 'manual', action: 'team_task', description: 'Armar', details: { a: 1 } },
+      { type: 'backoffice_change', action: 'update_shipping', fields: { city: 'Salta' } },
+      { type: 'backoffice_change', action: 'create_ticket', ticket_type: 'consulta', summary: 'Algo' },
+      { type: 'customer_message', text: 'Listo' },
+      { type: 'wait', wait_for: 'customer', reason: 'espera' },
+    ] }));
+    const ids = await stepIds(k.planId);
+    const r = await approve(k.caseId, { plan_version: 1, edits: {
+      [ids[0]!]: { amount: 2000, account: 'Banco', operation_number: '77', group_id: 'g9' },
+      [ids[1]!]: { group_id: 'g2' },
+      [ids[2]!]: { description: 'Armar bien', details: { b: 2 } },
+      [ids[3]!]: { fields: { city: 'Jujuy' } },
+      [ids[4]!]: { ticket_type: 'reclamo', summary: 'Otro' },
+      [ids[5]!]: { text: 'Listo, gracias' },
+    } });
+    expect(r.statusCode).toBe(200);
+    const a = (await get(`/api/cases/${k.caseId}`)).json().approval;
+    expect(a.approved.map((s: { id: number }) => s.id)).toEqual(ids.slice(0, 7));
+    expect(a.approved[0]).toMatchObject({ amount: 2000, account: 'Banco', operation_number: '77', group_id: 'g9' });
+  });
+
+  it('la bandeja marca approved cuando el tramo ya se aprobó', async () => {
+    const k = await seedCase();
+    expect((await get('/api/inbox')).json().items[0].approved).toBe(false);
+    await approve(k.caseId, { plan_version: 1 });
+    expect((await get('/api/inbox')).json().items[0].approved).toBe(true);
+  });
+
+  it('aprobar un caso resuelto o pendiente: 409 y no registra nada', async () => {
+    for (const st of ['resolved', 'pending'] as const) {
+      const k = await seedCase(plan(), await customer(`C ${st}`));
+      await setCaseStatus(pool, String(k.caseId), st, st === 'pending' ? 'motivo' : undefined);
+      const r = await approve(k.caseId, { plan_version: 1 });
+      expect([st, r.statusCode, r.json().error]).toEqual([st, 409, st]);
+    }
+    expect((await pool.query('SELECT count(*) FROM approvals')).rows[0].count).toBe('0');
+  });
+
   it('cuerpo inválido o caso inexistente', async () => {
     const k = await seedCase();
     expect((await approve(k.caseId, {})).statusCode).toBe(400);
