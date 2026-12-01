@@ -1,6 +1,6 @@
 // Historial: aprobaciones registradas y casos dejados para resolver por fuera, por día, como en la maqueta.
 import { $, I, api, closeOnBackdrop, setBadge, svg } from './common.js';
-import { type InboxItem, type SavedStep, dayDiff, dayLabel, editLines, esc, hhmm, initials, matchesQuery, phoneText, queue, savedView } from './format.js';
+import { type InboxItem, type SavedStep, dayDiff, dayLabel, editLines, esc, hhmm, hue, initials, matchesQuery, phoneText, queue, savedView } from './format.js';
 
 interface Entry {
   kind: 'approved' | 'pending'; case_id: number; customer_name: string | null; customer_phone: string | null; wants_now: string | null; at: string;
@@ -53,7 +53,7 @@ export async function startHistory() {
     }
     $('days').innerHTML = days.map((d) => `<section class="day" aria-label="${esc(dayLabel(d.day))}"><h2>${esc(dayLabel(d.day))} <span>· ${d.items.length === 1 ? '1 caso' : `${d.items.length} casos`}</span></h2><div class="day-card">${d.items.map((e) => {
       const how = HOW[e.kind];
-      return `<button type="button" class="row hrow" data-k="${d.day}|${e.case_id}|${e.at}"><span class="who"><span class="av">${esc(initials(e.customer_name))}</span><span><b style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.customer_name ?? 'Sin nombre')}</b><span class="ph">${esc(phoneText(e.customer_phone))}</span></span></span><span class="prev">${esc(e.wants_now ?? '—')}</span><span class="pillw"><span class="pill st-${how.cls}"><i></i>${how.label}</span>${e.edited ? '<span class="mod" title="Lo modificaste antes de aprobar">· modificado</span>' : ''}</span><span class="ago">${hhmm(e.at)}${ico(I.chevR, 18)}</span></button>`;
+      return `<button type="button" class="row hrow" data-k="${d.day}|${e.case_id}|${e.at}"><span class="who"><span class="av" style="--h:${hue(e.customer_name)}">${esc(initials(e.customer_name))}</span><span><b>${esc(e.customer_name ?? 'Sin nombre')}</b><span class="ph">${esc(phoneText(e.customer_phone))}</span></span></span><span class="prev">${esc(e.wants_now ?? '—')}</span><span class="pillw"><span class="pill st-${how.cls}"><i></i>${how.label}</span>${e.edited ? '<span class="mod" title="Lo modificaste antes de aprobar">· modificado</span>' : ''}</span><span class="ago">${hhmm(e.at)}${ico(I.chevR, 18)}</span></button>`;
     }).join('')}</div></section>`).join('');
   }
   const render = () => { renderChips(); renderDays(); };

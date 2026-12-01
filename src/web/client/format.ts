@@ -11,6 +11,9 @@ export const money = (n: unknown) => {
   return `${v < 0 ? '-' : ''}$${Math.abs(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
 };
 
+/** Matiz estable por nombre (paleta K&P: violetas, rosa, azul, verde, ámbar) para el avatar. */
+export const hue = (name: string | null) => [268, 285, 312, 338, 205, 165, 38][[...(name ?? '')].reduce((a, c) => a + c.charCodeAt(0), 0) % 7];
+
 export function initials(name: string | null) {
   const w = (name ?? '').trim().split(/\s+/).filter(Boolean);
   return ((w[0]?.[0] ?? '?') + (w.length > 1 ? w[w.length - 1]![0]! : '')).toUpperCase();

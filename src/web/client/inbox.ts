@@ -1,7 +1,7 @@
 // Inicio (bandeja) y ventana del caso, como en la maqueta. Sin framework; `esc` en todo texto que viene del servidor.
 import { $, I, api, closeOnBackdrop, setBadge, svg, toast } from './common.js';
 import { guard, latest, refreshDetail, settle } from './flow.js';
-import { type InboxItem, type SavedStep, type Step, ST, ageText, buildEdits, dayKey, editableFields, esc, hhmm, initials, matchesQuery, money, phoneText, queue, stepView } from './format.js';
+import { type InboxItem, type SavedStep, type Step, ST, ageText, buildEdits, dayKey, editableFields, esc, hhmm, hue, initials, matchesQuery, money, phoneText, queue, stepView } from './format.js';
 
 interface Msg { id: number; direction: string; kind: string; body: string | null; transcript: string | null; transcript_error: string | null; media_mimetype: string | null; media_url: string | null; sent_at: string | null }
 interface Question { step_id: number; question: string; options: string[] | null; answer: string | null }
@@ -87,7 +87,7 @@ function renderList() {
     for (const i of vis) {
       const st = ST[i.status] ?? ST.to_review!;
       const late = (i.status === 'waiting_customer' || i.status === 'waiting_team' ? i.age_seconds >= 86400 : i.age_seconds >= 7200) && i.status !== 'resolved' && i.status !== 'pending';
-      h += `<button type="button" class="row" data-id="${i.case_id}"><span class="who"><span class="av">${esc(initials(i.customer_name))}</span><span><span class="nm"><b>${esc(i.customer_name ?? 'Sin nombre')}</b>${i.plan_changed ? '<span class="new" title="El plan cambió desde la última vez que lo viste">Nuevo</span>' : ''}</span><span class="ph">${esc(phoneText(i.customer_phone))}</span></span></span><span class="prev">${esc(i.wants_now ?? 'Todavía no hay una propuesta del agente.')}</span><span class="pillw"><span class="pill st-${st.cls}"><i></i>${st.label}</span></span><span class="ago${late ? ' late' : ''}">${esc(ageText(i.age_seconds))}${ico(I.chevR, 18, '2')}</span></button>`;
+      h += `<button type="button" class="row" data-id="${i.case_id}"><span class="who"><span class="av" style="--h:${hue(i.customer_name)}">${esc(initials(i.customer_name))}</span><span><span class="nm"><b>${esc(i.customer_name ?? 'Sin nombre')}</b>${i.plan_changed ? '<span class="new" title="El plan cambió desde la última vez que lo viste">Nuevo</span>' : ''}</span><span class="ph">${esc(phoneText(i.customer_phone))}</span></span></span><span class="prev">${esc(i.wants_now ?? 'Todavía no hay una propuesta del agente.')}</span><span class="pillw"><span class="pill st-${st.cls}"><i></i>${st.label}</span></span><span class="ago${late ? ' late' : ''}">${esc(ageText(i.age_seconds))}${ico(I.chevR, 18, '2')}</span></button>`;
     }
   }
   $('list').innerHTML = h;
@@ -143,7 +143,7 @@ function caseHtml(): string {
   const approved = !!d.approval, actionable = (d.case.status === 'to_review' || d.case.status === 'needs_answer') && !approved && !!plan;
   const fields = cur.flatMap((s) => editableFields(s).map((f) => ({ s, f })));
   const msgStep = cur.find((s) => s.type === 'customer_message');
-  let h = `<div class="mhd"><span class="av">${esc(initials(d.customer.name))}</span><div class="who2"><b id="cn">${esc(name)}</b><span>${esc(phoneText(d.customer.phone))} · ${esc(ficha(d.backoffice))}</span></div><span class="pill st-${st.cls}">${st.label}</span><button type="button" class="x" data-act="close" aria-label="Cerrar" title="Cerrar">${ico(I.x, 18)}</button></div>`;
+  let h = `<div class="mhd"><span class="av" style="--h:${hue(d.customer.name)}">${esc(initials(d.customer.name))}</span><div class="who2"><b id="cn">${esc(name)}</b><span>${esc(phoneText(d.customer.phone))} · ${esc(ficha(d.backoffice))}</span></div><span class="pill st-${st.cls}">${st.label}</span><button type="button" class="x" data-act="close" aria-label="Cerrar" title="Cerrar">${ico(I.x, 18)}</button></div>`;
   h += '<div class="mbody"><div id="ntc"></div>';
   if (S.justApproved) h += `<div class="fin" role="status"><span class="ck">${ico(I.check, 18, '3')}</span><div><b>Listo, aprobaste el plan</b><span>No se envió ni se ejecutó nada: es modo prueba. Al cerrar, pasa al historial.</span></div></div>`;
   h += `<div class="want"><h2>${esc(plan?.wants_now ?? 'Todavía no hay una propuesta del agente.')}</h2>${d.case.pending_reason ? `<p>Motivo: ${esc(d.case.pending_reason)}</p>` : ''}</div>`;
@@ -152,9 +152,9 @@ function caseHtml(): string {
   if (all.length) {
     h += `<div class="steps"><span class="lbl">QUÉ VA A HACER</span>${all.map((s, i) => {
       const v = stepView({ ...s, payload: payloadOf(s) })!;
-      const cls = s.status === 'done' ? 's-done' : s.type === 'wait' ? 's-wait' : s.in_current_segment ? '' : 's-later';
+      const cls = s.status === 'done' ? 's-done' : s.type === 'wait' ? 's-wait' : s.in_current_segment ? 's-now' : 's-later';
       const rc = s.payload.receipt_message_id;
-      return `<div class="stp ${cls}"><span class="num">${s.status === 'done' ? '✓' : i + 1}</span><div class="tx"><b>${esc(v.title)}</b>${v.detail ? `<span>${esc(v.detail)}</span>` : ''}</div>${rc ? imgBtn(`/api/media/${rc}`, `Ver comprobante de ${money(s.payload.amount)} en grande`) : ''}</div>`;
+      return `<div class="stp ${cls}"><span class="num">${s.status === 'done' ? ico(I.check, 13, '3') : i + 1}</span><div class="tx"><b>${esc(v.title)}</b>${v.detail ? `<span>${esc(v.detail)}</span>` : ''}</div>${rc ? imgBtn(`/api/media/${rc}`, `Ver comprobante de ${money(s.payload.amount)} en grande`) : ''}</div>`;
     }).join('')}</div>`;
   }
   if (ask) {
