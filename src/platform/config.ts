@@ -14,7 +14,11 @@ const schema = z.object({
   PAMPASERVERS_API_KEY: z.string().min(1),
   MEDIA_DIR: z.string().min(1),
   // Hash de `Bun.password.hash` (argon2id o bcrypt); generarlo con `bun run hash-password`.
-  PANEL_PASSWORD_HASH: z.string().regex(/^\$(argon2id|2[aby])\$/, 'tiene que ser un hash argon2id o bcrypt (bun run hash-password)'),
+  // Algunos paneles (Dokploy) pasan el .env sin interpolar: llegan los $ duplicados o comillas. Un hash válido nunca tiene "$$".
+  PANEL_PASSWORD_HASH: z
+    .string()
+    .transform((v) => v.trim().replace(/^'(.*)'$/s, '$1').replace(/^"(.*)"$/s, '$1').replaceAll('$$', '$'))
+    .pipe(z.string().regex(/^\$(argon2id|2[aby])\$/, 'tiene que ser un hash argon2id o bcrypt (bun run hash-password)')),
   SESSION_SECRET: z.string().min(32, 'mínimo 32 caracteres'),
   // Solo para desarrollo local por http: sin `Secure` la cookie viaja por http.
   PANEL_INSECURE_COOKIE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),

@@ -41,6 +41,12 @@ describe('config (S1)', () => {
     expect(() => loadConfig({ ...full, PAMPASERVERS_URL: 'no-es-url' })).toThrow(/PAMPASERVERS_URL/);
   });
 
+  it('PANEL_PASSWORD_HASH con los $ duplicados (como queda en algunos .env de Dokploy) se normaliza', () => {
+    const doubled = '$$argon2id$$v=19$$m=65536,t=2,p=1$$abc$$def';
+    expect(loadConfig({ ...full, PANEL_PASSWORD_HASH: doubled }).PANEL_PASSWORD_HASH).toBe('$argon2id$v=19$m=65536,t=2,p=1$abc$def');
+    expect(loadConfig({ ...full, PANEL_PASSWORD_HASH: "'$argon2id$v=19$m=65536,t=2,p=1$abc$def'" }).PANEL_PASSWORD_HASH).toBe('$argon2id$v=19$m=65536,t=2,p=1$abc$def');
+  });
+
   it('PANEL_PASSWORD_HASH: solo argon2id o bcrypt; SESSION_SECRET: mínimo 32 caracteres', () => {
     expect(() => loadConfig({ ...full, PANEL_PASSWORD_HASH: 'plano' })).toThrow(/PANEL_PASSWORD_HASH/);
     expect(loadConfig({ ...full, PANEL_PASSWORD_HASH: '$2b$10$abcdefghijklmnopqrstuv' }).PANEL_PASSWORD_HASH).toStartWith('$2b$');
