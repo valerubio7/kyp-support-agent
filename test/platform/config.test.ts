@@ -47,6 +47,12 @@ describe('config (S1)', () => {
     expect(() => loadConfig({ ...full, SESSION_SECRET: 'corto' })).toThrow(/SESSION_SECRET/);
   });
 
+  it('TRUST_PROXY: false por defecto, "true" lo habilita, otro valor es inválido', () => {
+    expect(loadConfig(full).TRUST_PROXY).toBe(false);
+    expect(loadConfig({ ...full, TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+    expect(() => loadConfig({ ...full, TRUST_PROXY: 'si' })).toThrow(/TRUST_PROXY/);
+  });
+
   it('PANEL_INSECURE_COOKIE: false por defecto, "true" la habilita, otro valor es inválido', () => {
     expect(loadConfig(full).PANEL_INSECURE_COOKIE).toBe(false);
     expect(loadConfig({ ...full, PANEL_INSECURE_COOKIE: 'true' }).PANEL_INSECURE_COOKIE).toBe(true);

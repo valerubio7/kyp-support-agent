@@ -17,6 +17,8 @@ services:
       PANEL_PASSWORD_HASH: ${PANEL_PASSWORD_HASH:?definí PANEL_PASSWORD_HASH (bun run hash-password)}
       SESSION_SECRET: ${SESSION_SECRET:?definí SESSION_SECRET (mínimo 32 caracteres)}
       PANEL_INSECURE_COOKIE: ${PANEL_INSECURE_COOKIE:-false}
+      # Detrás de Traefik: req.ip = cliente real (límite de login por IP).
+      TRUST_PROXY: "true"
       MEDIA_DIR: /data/media
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-104857600}
     volumes:
@@ -24,8 +26,9 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    ports:
-      - "${APP_PORT:-3000}:3000"
+    # Sin ports: en Dokploy el panel sale solo por Traefik (Domains). El puerto local va en docker-compose.override.yml.
+    expose:
+      - "3000"
 
   waha:
     image: devlikeapro/waha
