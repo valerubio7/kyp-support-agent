@@ -8,6 +8,7 @@
     "dev": "bun --watch src/index.ts",
     "hash-password": "bun scripts/hash-password.ts",
     "cases": "bun scripts/cases.ts",
+    "reset-inbox": "bun scripts/reset-inbox.ts",
     "evals": "bun evals/run.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p evals/tsconfig.json",
     "test": "bun test",

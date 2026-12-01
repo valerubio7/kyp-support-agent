@@ -27,6 +27,8 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 Cada mensaje de una clienta programa una replanificación a los 90 s; el agente (`src/agent/`) lee el hilo, consulta PampaServers (solo lecturas) y **propone** un plan que queda en la base. No ejecuta ni envía nada. La voz y las reglas se editan en `config/voice.md` (se lee en cada turno).
 Para ver los planes: `DATABASE_URL=... bun run cases <teléfono|all>` (solo lectura).
 
+Para vaciar la bandeja y empezar a contar desde ahora: `DATABASE_URL=... bun run reset-inbox --yes`. Borra casos, planes, aprobaciones y respuestas del panel (conserva mensajes y clientas) y fija `agent_since`: el agente ignora todo lo enviado antes, incluso lo que traiga la puesta al día. Sin `--yes` solo muestra qué borraría.
+
 ## Variables de entorno
 
 | Variable | Uso |

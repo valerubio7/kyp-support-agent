@@ -134,3 +134,32 @@ describe('antigüedad de la actividad (S4)', () => {
     expect(calls).toEqual([[1, 'customer']]);
   });
 });
+
+describe('corte de inicio del agente (agent_since)', () => {
+  const since = (d: Date) => pool.query(`INSERT INTO app_settings (key, value) VALUES ('agent_since', $1) ON CONFLICT (key) DO UPDATE SET value = $1`, [d.toISOString()]);
+
+  it('un mensaje anterior al corte se guarda pero no dispara al agente', async () => {
+    await since(new Date());
+    expect(await ingestMessage(deps(), m('antes'))).toBe('stored');
+    expect(calls).toEqual([]);
+    expect((await pool.query('SELECT 1 FROM messages')).rowCount).toBe(1);
+  });
+
+  it('uno posterior al corte dispara', async () => {
+    await since(new Date(Date.now() - 3600_000));
+    await ingestMessage(deps(), m('despues'));
+    expect(calls).toEqual([[1, 'customer']]);
+  });
+
+  it('sin clave rige solo la regla de 24 h', async () => {
+    await ingestMessage(deps(), m('viejo', { sentAt: new Date(Date.now() - 25 * 3600_000) }));
+    await ingestMessage(deps(), m('nuevo'));
+    expect(calls).toEqual([[1, 'customer']]);
+  });
+
+  it('corte más viejo que 24 h no rehabilita mensajes de hace más de 24 h', async () => {
+    await since(new Date(Date.now() - 72 * 3600_000));
+    await ingestMessage(deps(), m('viejo', { sentAt: new Date(Date.now() - 25 * 3600_000) }));
+    expect(calls).toEqual([]);
+  });
+});

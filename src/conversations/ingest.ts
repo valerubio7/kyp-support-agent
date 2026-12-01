@@ -127,7 +127,9 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     await transcribeAudio(deps, m.id);
   } else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
   // Solo lo reciente dispara al agente: el historial viejo que trae la puesta al día se guarda pero no genera planes.
-  const recent = Date.now() - m.sentAt.getTime() <= ACTIVITY_MAX_AGE_MS;
+  // Además, nada anterior a app_settings.agent_since (ver `bun run reset-inbox`). Una consulta por PK, solo con mensajes nuevos.
+  const since = (await pool.query(`SELECT value FROM app_settings WHERE key = 'agent_since'`)).rows[0]?.value;
+  const recent = Date.now() - m.sentAt.getTime() <= ACTIVITY_MAX_AGE_MS && (!since || m.sentAt >= new Date(since));
   if (customerId !== null && recent && (origin === 'customer' || origin === 'phone') && deps.onCustomerActivity) {
     // Una falla al programar la replanificación no debe perder el mensaje ya guardado.
     await deps.onCustomerActivity(Number(customerId), origin).catch((err) =>
