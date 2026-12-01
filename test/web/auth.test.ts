@@ -115,6 +115,14 @@ describe('panel auth (S1)', () => {
     expect((await login(app, 'correcta', '10.0.0.9')).statusCode).toBe(302);
   });
 
+  it('intentos simultáneos de la misma IP no saltean el límite: de 20 en paralelo, a lo sumo 5 llegan a verificar la contraseña', async () => {
+    const app = server();
+    const res = await Promise.all(Array.from({ length: 20 }, () => login(app, 'mala', '10.0.0.77')));
+    expect(res.filter((r) => r.statusCode === 401)).toHaveLength(5);
+    expect(res.filter((r) => r.statusCode === 429)).toHaveLength(15);
+    expect((await login(app, 'correcta', '10.0.0.77')).statusCode).toBe(429);
+  });
+
   it('POST /logout: mismo origen limpia la cookie; cross-origin → 403 y la sesión sigue', async () => {
     const app = server();
     const cookie = await goodCookie(app);

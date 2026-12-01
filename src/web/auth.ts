@@ -90,13 +90,14 @@ export function panelAuth({ passwordHash, sessionSecret, insecureCookie = false,
       let rec = fails.get(req.ip);
       if (rec && t - rec.since >= WINDOW_MS) fails.delete(req.ip), (rec = undefined);
       if (rec && rec.n >= MAX_FAILS) return html(429, 'Demasiados intentos. Probá de nuevo más tarde.');
+      // Se reserva el intento antes del await: pedidos simultáneos no pueden leer todos el mismo contador.
+      fails.set(req.ip, { n: (rec?.n ?? 0) + 1, since: rec?.since ?? t });
       const password = (req.body as { password?: unknown } | undefined)?.password;
       if (typeof password === 'string' && password && (await bunPassword.verify(password, passwordHash).catch(() => false))) {
         fails.delete(req.ip);
         const payload = Buffer.from(JSON.stringify({ iat: t, exp: t + SESSION_MS })).toString('base64url');
         return reply.header('set-cookie', makeCookie(`${payload}.${sign(sessionSecret, payload)}`, SESSION_MS / 1000)).redirect('/');
       }
-      fails.set(req.ip, { n: (rec?.n ?? 0) + 1, since: rec?.since ?? t });
       return html(401, 'Contraseña incorrecta.');
     });
 
