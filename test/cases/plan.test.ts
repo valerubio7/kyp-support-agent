@@ -190,5 +190,15 @@ describe('team_task y acciones anunciadas (S9)', () => {
     'oferta o pregunta %p → válido sin paso',
     (text) => expect(validatePlan(plan([{ type: 'customer_message', text }, wait])).ok).toBe(true),
   );
+
+  it.each(['Te las sumo a la bolsa.', 'Te lo cambio por un M.', 'Te la anulo hoy.', 'Te los agrego.', 'Te sumo las 4, ¿te parece?', 'Te sumo las 4, ¿ok?', 'Te las agrego, te parece?'])(
+    'anuncio con pronombre o con una pregunta de confirmación %p sin paso → inválido',
+    (text) => expect(errors(plan([{ type: 'customer_message', text }, wait])).join(' ')).toContain('anuncia una acción'),
+  );
+
+  it.each(['Si querés te las sumo a la bolsa.', '¿Te las sumo?', 'te las sumo?', '¿Querés que te lo cambie?'])(
+    'oferta o pregunta con pronombre %p → válido sin paso',
+    (text) => expect(validatePlan(plan([{ type: 'customer_message', text }, wait])).ok).toBe(true),
+  );
 });
 

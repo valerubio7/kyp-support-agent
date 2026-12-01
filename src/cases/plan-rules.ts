@@ -56,15 +56,19 @@ export function customerMessageErrors(raw: string, n: number): string[] {
  * Acciones de negocio que un mensaje a la clienta puede anunciar ("te sumo", "te armo la boleta"): exigen un paso que las haga.
  * shortcut: lista de verbos cerrada, ampliar si la prueba real muestra otros. Las ofertas ("si querés te las sumo", "¿querés que te sume…?") no cuentan.
  */
-const ANNOUNCES_ACTION = new RegExp(word('te\\s+(?:sumo|agrego|armo\\s+la\\s+boleta|cambio|anulo|cancelo|reservo|separo|modifico|cargo)'), 'iu');
+const ANNOUNCES_ACTION = new RegExp(word('te\\s+(?:(?:lo|la|los|las)\\s+)?(?:sumo|agrego|armo\\s+la\\s+boleta|cambio|anulo|cancelo|reservo|separo|modifico|cargo)'), 'iu');
 const OFFER = new RegExp(word('si\\s+(?:quer[eé]s|prefer[ií]s|te\\s+parece|necesit[aá]s|gust[aá]s?)'), 'iu');
 /** La acción de negocio que el mensaje anuncia (no ofrece ni pregunta), o null. */
 export const announcedAction = (raw: string): string | null => {
-  for (const sentence of raw.normalize('NFC').toLowerCase().match(/[^.!?\n]+[.!?]*/g) ?? [])
-    if (!sentence.trimEnd().endsWith('?') && !OFFER.test(sentence)) {
-      const m = ANNOUNCES_ACTION.exec(sentence);
-      if (m) return m[0];
-    }
+  for (const sentence of raw.normalize('NFC').toLowerCase().match(/[^.!?\n]+[.!?]*/g) ?? []) {
+    // Una pregunta de confirmación al final ("te sumo las 4, ¿te parece?") no convierte el anuncio en pregunta:
+    // se quita lo que va desde la última coma o "¿" y se evalúa el resto.
+    const question = sentence.trimEnd().endsWith('?');
+    const head = question ? sentence.replace(/(?:,|¿)[^,¿]*\?\s*$/u, '') : sentence;
+    if ((question && head === sentence) || OFFER.test(head)) continue;
+    const m = ANNOUNCES_ACTION.exec(head);
+    if (m) return m[0];
+  }
   return null;
 };
 
