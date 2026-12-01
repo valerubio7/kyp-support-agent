@@ -23,29 +23,29 @@ const WINDOW_MS = 15 * 60_000;
 // El CSS va en línea y las fuentes son públicas (/assets/fonts): la página de ingreso no puede pedir nada que exija sesión.
 const loginCss = `${fontFaceCss}
 *{box-sizing:border-box}body{margin:0}
-.wrap{position:relative;overflow:hidden;min-height:100vh;padding:40px 20px;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 560px at 12% 0%,#41306F 0%,transparent 62%),radial-gradient(760px 520px at 100% 100%,#4A3384AA 0%,transparent 60%),#241B3A;color:#1F1B2E;font:15px/1.5 Inter,system-ui,sans-serif}
+.wrap{position:relative;overflow:hidden;min-height:100vh;padding:40px 20px;display:flex;align-items:center;justify-content:center;background:radial-gradient(900px 560px at 12% 0%,#4E3427 0%,transparent 62%),radial-gradient(760px 520px at 100% 100%,#6A3A28AA 0%,transparent 60%),#261C16;color:#2B2420;font:15px/1.5 Inter,system-ui,sans-serif}
 .wrap:before{content:"K&P";position:absolute;left:-2vw;bottom:-9vw;font:600 34vw/1 Fraunces,Georgia,serif;letter-spacing:-.05em;color:#FFFFFF05;pointer-events:none;user-select:none}
-form{position:relative;width:100%;max-width:400px;background:#fff;border-radius:30px;padding:44px 34px 36px;box-shadow:0 0 0 1px #FFFFFF1F,0 40px 80px -20px #0E091CB3,0 12px 28px #0E091C4D;display:flex;flex-direction:column;gap:20px;animation:in .5s cubic-bezier(.2,.8,.2,1) both}
+form{position:relative;width:100%;max-width:400px;background:#FFFDF9;border-radius:30px;padding:44px 34px 36px;box-shadow:0 0 0 1px #FFFFFF1F,0 40px 80px -20px #0F0806B3,0 12px 28px #0F08064D;display:flex;flex-direction:column;gap:20px;animation:in .5s cubic-bezier(.2,.8,.2,1) both}
 .brand{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:10px}
-.logo{width:68px;height:68px;border-radius:34px;background:linear-gradient(145deg,#7554C4,#4B3190);color:#fff;display:grid;place-items:center;font:600 21px Fraunces,Georgia,serif;letter-spacing:-.02em;box-shadow:inset 0 0 0 1px #FFFFFF38,0 10px 22px -6px #55389A99}
-.brand span:last-child{font-weight:600;font-size:13px;color:#55389A;letter-spacing:.08em}
+.logo{width:68px;height:68px;border-radius:34px;background:linear-gradient(145deg,#B64F31,#8C381F);color:#fff;display:grid;place-items:center;font:600 21px Fraunces,Georgia,serif;letter-spacing:-.02em;box-shadow:inset 0 0 0 1px #FFFFFF38,0 10px 22px -6px #A9472C99}
+.brand span:last-child{font-weight:600;font-size:13px;color:#A9472C;letter-spacing:.08em}
 .f{display:flex;flex-direction:column;gap:6px}
-label{font-weight:600;font-size:13px;color:#4A4558;padding-left:18px}
+label{font-weight:600;font-size:13px;color:#5A4D42;padding-left:18px}
 .pw{position:relative}
-input{font:inherit;width:100%;min-height:52px;border:1px solid #DDD6EB;border-radius:26px;padding:12px 58px 12px 20px;background:#F3EFFA;color:#1F1B2E}
-input.bad{border-color:#C2475A}
-input:focus{outline:none;border-color:#55389A;background:#fff;box-shadow:0 0 0 4px #55389A33}
-#eye{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:#55389A;display:grid;place-items:center;cursor:pointer}
-#eye:hover{background:#E9E2F6}
-#eye:focus-visible,#go:focus-visible{outline:3px solid #B7ABD6;outline-offset:3px}
+input{font:inherit;width:100%;min-height:52px;border:1px solid #D9CBB6;border-radius:26px;padding:12px 58px 12px 20px;background:#F7F2EA;color:#2B2420}
+input.bad{border-color:#B3321F}
+input:focus{outline:none;border-color:#C0583A;background:#fff;box-shadow:0 0 0 4px #C0583A33}
+#eye{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:#A9472C;display:grid;place-items:center;cursor:pointer}
+#eye:hover{background:#EBDDCB}
+#eye:focus-visible,#go:focus-visible{outline:3px solid #C0583A;outline-offset:3px}
 #eye svg+svg,#eye[aria-pressed=true] svg:first-child{display:none}#eye[aria-pressed=true] svg+svg{display:block}
-[role=alert]{display:flex;align-items:center;gap:10px;background:#FBE9EB;color:#8A2432;border-radius:20px;padding:10px 16px;font-size:14px;font-weight:500;margin:0}
-#go{font:600 16px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;margin-top:2px;min-height:56px;border:0;border-radius:28px;padding:0 28px;background:linear-gradient(180deg,#6B4BB8,#55389A);color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:inset 0 1px 0 #FFFFFF26,0 12px 24px -8px #55389ACC;cursor:pointer;transition:filter .18s ease,box-shadow .18s ease,transform .18s ease}
-#go:hover{filter:brightness(1.1);box-shadow:0 14px 28px #2A214055;transform:translateY(-1px)}
+[role=alert]{display:flex;align-items:center;gap:10px;background:#F8E1DB;color:#8A2A1C;border-radius:20px;padding:10px 16px;font-size:14px;font-weight:500;margin:0}
+#go{font:600 16px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;margin-top:2px;min-height:56px;border:0;border-radius:28px;padding:0 28px;background:linear-gradient(180deg,#B65034,#A9472C);color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:inset 0 1px 0 #FFFFFF26,0 12px 24px -8px #A9472CCC;cursor:pointer;transition:filter .18s ease,box-shadow .18s ease,transform .18s ease}
+#go:hover{filter:brightness(1.1);box-shadow:0 14px 28px #2B242055;transform:translateY(-1px)}
 #go:active{transform:scale(.98);filter:brightness(.96)}
 #go svg{transition:transform .18s ease}#go:hover svg{transform:translateX(4px)}
 #go .sp{display:none;width:16px;height:16px;border-radius:8px;border:2px solid #FFFFFF55;border-top-color:#fff;animation:spin .8s linear infinite}
-#go.ld{background:#7A68A8;pointer-events:none}#go.ld svg{display:none}#go.ld .sp{display:block}
+#go.ld{background:#8C6A5A;pointer-events:none}#go.ld svg{display:none}#go.ld .sp{display:block}
 @keyframes spin{to{transform:rotate(360deg)}}@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){#go,#go svg{transition:none}#go .sp,form{animation:none}}`;
 

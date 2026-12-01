@@ -20,11 +20,11 @@ type Filter = 'todos' | 'revisar' | 'respuesta' | 'espera' | 'pendiente';
 type Sort = 'espera' | 'recientes' | 'estado';
 
 const FILTERS: [Filter, string, string, (i: Item) => boolean][] = [
-  ['todos', 'Todas', '#2A2140', (i) => i.status !== 'resolved'],
-  ['revisar', 'Por revisar', '#55389A', (i) => i.status === 'to_review'],
-  ['respuesta', 'Necesitan tu decisión', '#D99A2B', (i) => i.status === 'needs_answer'],
-  ['espera', 'En espera', '#4A8BC7', (i) => i.status === 'waiting_customer' || i.status === 'waiting_team'],
-  ['pendiente', 'Se resuelven por fuera', '#C9653A', (i) => i.status === 'pending'],
+  ['todos', 'Todas', '#7A6657', (i) => i.status !== 'resolved'],
+  ['revisar', 'Por revisar', '#C0583A', (i) => i.status === 'to_review'],
+  ['respuesta', 'Necesitan tu decisión', '#C98A2B', (i) => i.status === 'needs_answer'],
+  ['espera', 'En espera', '#6F8CA3', (i) => i.status === 'waiting_customer' || i.status === 'waiting_team'],
+  ['pendiente', 'Se resuelven por fuera', '#B5655A', (i) => i.status === 'pending'],
 ];
 const RANK: Record<string, number> = { needs_answer: 0, to_review: 1, pending: 2, waiting_customer: 3, waiting_team: 4, resolved: 5 };
 // S2: por defecto lo que pide tu acción primero (necesita respuesta, por revisar más viejo primero, esperas vencidas).
