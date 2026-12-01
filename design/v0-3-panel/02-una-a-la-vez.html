@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>K&amp;P Atención · Una a la vez</title>
+<style>
+:root{--font:Georgia,"Iowan Old Style","Palatino Linotype",serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;
+--bg:#FBF7F0;--surface:#fffdf9;--ink:#2A2140;--ink2:#443C57;--muted:#625A72;--line:#E6DCCB;--line2:#B8AB94;--brand:#55389A;--brandtext:#55389A;--onbrand:#fff;--soft:#F1EAFB;--focus:#B35B00;--r:12px;
+--field:#fff;--mine:#EFE6FB;--mineline:#D6C8EE;--warn:#8A4B00;--warnbg:#FFF1D6;--warnink:#4A2A00;
+--c1b:#FDE3BD;--c1:#6B3A00;--c2b:#E9E1F7;--c2:#3F2A78;--c3b:#F8D9D9;--c3:#8A1F1F;
+--shbg:#2A2140;--shink:#fff;--shline:#2A2140;--toastbg:#2A2140;--toastink:#fff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--font);overflow:hidden}
+button,textarea,input{font:inherit;color:inherit}
+h1,h2,h3,h4,p,ol,ul,dl,dd,figure{margin:0;padding:0}
+ol,ul{list-style:none}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+kbd{font:600 12px/1 var(--mono);padding:3px 6px;border:1px solid var(--line2);border-bottom-width:2px;border-radius:5px;background:var(--surface);color:var(--ink)}
+.btn{min-height:44px;padding:0 16px;border-radius:var(--r);border:1.5px solid var(--brandtext);background:transparent;color:var(--brandtext);font-weight:600;cursor:pointer;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.btn:hover{background:var(--soft)}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.primary kbd{background:rgba(255,255,255,.18);color:inherit;border-color:rgba(255,255,255,.5)}
+.btn[aria-disabled=true]{border-style:dashed;border-color:var(--muted);color:var(--muted);background:transparent;cursor:not-allowed}
+.btn[aria-disabled=true]:hover{background:transparent;filter:none}
+.chip{display:inline-flex;gap:5px;align-items:center;padding:2px 9px;border-radius:99px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.s-needs_answer{background:var(--c1b);color:var(--c1)}
+.s-to_review{background:var(--c2b);color:var(--c2)}
+.s-wait_overdue{background:var(--c3b);color:var(--c3)}
+.chg{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--warn);border:1.5px solid var(--warn);border-radius:99px;padding:0 8px;white-space:nowrap}
+.shadow{display:flex;gap:10px;align-items:center;background:var(--shbg);color:var(--shink);border:1.5px solid var(--shline);border-radius:var(--r);padding:6px 14px;font-size:14px}
+.shadow strong{white-space:nowrap}
+/* rows */
+.row{width:100%;text-align:left;cursor:pointer;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:grid;gap:4px 8px;grid-template-columns:1fr auto;min-height:44px}
+.row:hover{border-color:var(--brandtext)}
+.row[aria-current=true]{border-color:var(--brand);box-shadow:inset 4px 0 0 var(--brand);background:var(--soft)}
+.rn{font-weight:700}.rt{color:var(--muted);font-size:13px;white-space:nowrap}
+.rw{grid-column:1/-1;color:var(--ink2);font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rm{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.grp>h3{font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:14px 0 6px;font-weight:700}
+.grp ul{display:grid;gap:6px}
+.tabs{display:flex;gap:0;flex-wrap:wrap}
+.tabs button{min-height:36px;padding:0 6px;font-size:13.5px;border:0;border-bottom:3px solid transparent;background:none;cursor:pointer;color:var(--muted);font-weight:600}
+.tabs button[aria-current=true]{color:var(--brandtext);border-color:var(--brand)}
+.tabs button:hover{color:var(--ink)}
+.other li{padding:10px 12px;border:1px dashed var(--line2);border-radius:var(--r);margin-bottom:6px;color:var(--ink2)}
+.empty{padding:20px;border:1.5px dashed var(--line2);border-radius:var(--r);color:var(--ink2)}
+/* case */
+.chead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.chead h2{font-size:22px;line-height:1.2}
+.el,.ph{color:var(--muted);font-size:13.5px}
+.lab{font-size:12.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);font-weight:700;margin-bottom:4px}
+.wants p{font-size:17px;font-weight:600;line-height:1.35}
+.seen{margin-top:6px;font-size:13.5px;color:var(--warn);font-weight:600}
+.thread{display:grid;gap:8px}
+.day{text-align:center;color:var(--muted);font-size:12.5px;margin:6px 0 0}
+.msg{max-width:82%;padding:8px 12px;border-radius:14px;background:var(--surface);border:1px solid var(--line);justify-self:start}
+.msg.t{justify-self:end;background:var(--mine);border-color:var(--mineline)}
+.msg .who{font-size:12px;color:var(--muted);margin-bottom:2px}
+.msg figure figcaption{font-size:12.5px;color:var(--muted);margin-top:6px}
+.msg .aud{display:flex;gap:10px;align-items:center}
+.msg .aud button{width:44px;height:44px;border-radius:50%;border:0;background:var(--brand);color:var(--onbrand);cursor:pointer;font-size:15px}
+.tr{margin-top:6px;font-size:14px;border-left:3px solid var(--brand);padding-left:8px}
+.tr b{display:block;font-size:12px;color:var(--muted);font-weight:700}
+.ficha dl{display:grid;gap:8px 16px}
+.ficha dl>div{display:flex;justify-content:space-between;gap:12px}
+.ficha dt{color:var(--ink2)}.ficha dd{font-weight:700;text-align:right}
+.ficha .big{font-size:20px}
+.fresh{font-size:12.5px;color:var(--muted);margin-top:6px}
+.plan{display:grid;gap:10px}
+.plan-h{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.plan-h h3{font-size:16px}.ver{font-size:13px;color:var(--muted);font-weight:600}
+.step{border-radius:var(--r);padding:12px;border:1.5px solid var(--line)}
+.step.now{background:var(--surface);border-color:var(--brand);box-shadow:0 0 0 3px var(--soft)}
+.step.later{border-style:dashed;color:var(--muted);background:transparent}
+.sh{display:flex;gap:8px;align-items:center;font-size:12.5px}
+.n{width:22px;height:22px;border-radius:50%;background:var(--brand);color:var(--onbrand);display:grid;place-items:center;font-weight:700;font-size:12px}
+.later .n{background:transparent;border:1.5px solid var(--muted);color:var(--muted)}
+.kind{font-weight:700;color:var(--brandtext)}.later .kind{color:var(--muted)}
+code{font:12px var(--mono);color:var(--muted);margin-left:auto}
+.step h4{font-size:15px;margin:6px 0 8px}
+.sb{display:flex;gap:12px;align-items:flex-start}
+.thumb{flex:none;border-radius:6px;overflow:hidden;border:1px solid var(--line2);line-height:0}
+.step dl{display:grid;gap:3px;flex:1;min-width:0}
+.step dl>div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dotted var(--line2);padding:2px 0}
+.step dt{color:var(--ink2);font-size:13.5px}.later dt{color:var(--muted)}
+.step dd{font-weight:700;font-variant-numeric:tabular-nums;text-align:right;overflow-wrap:anywhere}
+.step label{display:block;font-size:13px;font-weight:700;margin:10px 0 4px}
+.step textarea,.pf textarea,.q input[type=text]{width:100%;border:1.5px solid var(--line2);border-radius:var(--r);background:var(--field);padding:8px 10px;min-height:44px}
+.step textarea{min-height:104px;resize:vertical}
+.edited{font-size:13px;color:var(--warn);font-weight:600;margin-top:4px}
+.ro{font-size:14px;font-style:italic}
+.note{font-size:13px;color:var(--muted);margin-top:6px}
+.cut{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px;font-weight:600}
+.cut:before,.cut:after{content:"";flex:1;border-top:1.5px dashed var(--line2)}
+.stale{border:2px solid var(--warn);background:var(--warnbg);color:var(--warnink);border-radius:var(--r);padding:12px 14px;margin-bottom:10px}
+.stale p{margin:4px 0 10px;font-size:14px}
+.q{border:2px solid var(--brand);background:var(--soft);border-radius:var(--r);padding:14px;display:grid;gap:8px}
+.q h3{font-size:16px}.q .why{font-size:13.5px;color:var(--ink2)}
+.q label.opt{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1.5px solid var(--line2);border-radius:var(--r);background:var(--surface);cursor:pointer;min-height:44px}
+.q label.opt:has(input:checked){border-color:var(--brand);box-shadow:0 0 0 2px var(--brand)}
+.q input[type=radio]{margin-top:3px;width:18px;height:18px;accent-color:var(--brand)}
+.q fieldset{border:0;padding:0;margin:0;display:grid;gap:6px}
+.qerr{color:var(--warn);font-weight:700;font-size:13.5px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.hint{font-size:13px;color:var(--ink2);margin-top:6px}
+.pf{display:grid;gap:6px;margin-top:10px;border:1.5px solid var(--line2);border-radius:var(--r);padding:12px;background:var(--surface)}
+.pf label{font-weight:700;font-size:13.5px}.pf .err{color:var(--warn);font-weight:700;font-size:13.5px}
+.pf .row2{display:flex;gap:8px}
+.keys{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--ink2)}
+.demo{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);flex-wrap:wrap}
+.demo button{min-height:32px;padding:0 10px;border:1px dashed var(--muted);background:none;border-radius:var(--r);cursor:pointer;color:var(--ink2)}
+.toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-20px);background:var(--toastbg);color:var(--toastink);padding:12px 18px;border-radius:var(--r);box-shadow:0 8px 28px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:640px;z-index:9;font-weight:600}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+body,button,textarea,input,.chip,.chg,.kind,.rn{font-family:var(--sans)}
+h2,h3,.wants p,.q strong{font-family:var(--font)}
+.app{display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+.top{display:flex;align-items:center;gap:18px;padding:10px 28px}
+.top .logo{font:700 20px var(--font);color:var(--brandtext)}
+.top .shadow{margin-left:auto}
+.vt{min-height:44px;padding:0 14px;border:1.5px solid var(--brandtext);border-radius:99px;background:none;color:var(--brandtext);font-weight:700;cursor:pointer}
+.vt[aria-pressed=true]{background:var(--brand);color:#fff}
+.strip{padding:0 28px 12px}
+.strip ul{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.strip .row{height:100%;border-radius:var(--r)}
+.strip .rw{-webkit-line-clamp:2;font-size:13.5px}
+.strip .lab{margin-bottom:6px}
+.case{display:grid;grid-template-columns:minmax(0,1fr) 470px;gap:28px;padding:6px 28px 8px;min-height:0}
+.case>*{min-height:0;overflow:auto}
+.cmain{display:flex;flex-direction:column;gap:16px;padding-right:6px}
+.cmain .chead h2{font-size:34px}
+.cmain .wants p{font-size:23px;line-height:1.3;font-weight:700;max-width:34ch}
+.cmain .step{background:var(--surface)}
+.cmain .step.now{box-shadow:0 0 0 4px var(--soft)}
+.side{display:flex;flex-direction:column;gap:14px}
+.side .thread{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.ficha{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.actbar{position:sticky;bottom:0;background:var(--bg);padding:10px 0 4px;border-top:1px solid var(--line)}
+footer{padding:8px 28px;display:flex;justify-content:space-between;gap:20px;align-items:center;border-top:1px solid var(--line)}
+/* full inbox view */
+.full{padding:6px 28px 16px;overflow:auto;min-height:0}
+.full h2{font-size:30px;margin-bottom:6px}
+.full .row{grid-template-columns:230px 1fr 190px 150px 90px;align-items:center;gap:12px;padding:10px 16px}
+.full .rn{grid-column:1;grid-row:1}.full .rw{grid-column:2;grid-row:1;-webkit-line-clamp:1}
+.full .rm{grid-column:3/5;grid-row:1;flex-wrap:nowrap}.full .rt{grid-column:5;grid-row:1;text-align:right;font-weight:700;color:var(--ink2)}
+.full .tabs{margin:8px 0}
+.full .grp>h3{font-family:var(--sans)}
+.hide{display:none!important}
+@media (max-width:900px){.top{flex-wrap:wrap;padding:10px 12px}.strip,.case,.full,footer{padding-left:12px;padding-right:12px}body{overflow:auto}.app{display:block;height:auto}.case{display:block}.case>*{overflow:visible}.strip ul{grid-template-columns:1fr}.full .row{grid-template-columns:1fr auto}.full .rn,.full .rw,.full .rm,.full .rt{grid-column:auto;grid-row:auto}}
+</style></head><body>
+<div class="app">
+<header class="top"><div class="logo">K&amp;P · Atención</div><button class="vt" id="vt" data-act="view" aria-pressed="false">Ver bandeja completa <kbd>B</kbd></button><div id="sh"></div></header>
+<nav class="strip" id="strip" aria-label="Cola de casos, ordenada por prioridad"></nav>
+<main id="body" aria-label="Contenido"></main>
+<footer><div id="keys"></div><div id="demo"></div></footer>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ST={needs_answer:['Necesita respuesta','?'],to_review:['Por revisar','●'],wait_overdue:['Espera vencida','◷']};
+const RANK={needs_answer:0,to_review:1,wait_overdue:2};
+const RC=[['Destino','GALICIA K Y P'],['Fecha','29/11/2026 21:12'],['Nº de operación','0048213597'],['Estado','Aprobada']];
+function receipt(w){return `<svg viewBox="0 0 240 300" width="${w}" aria-hidden="true" focusable="false"><rect width="240" height="300" fill="#fff"/><rect width="240" height="58" fill="#55389A"/><circle cx="28" cy="29" r="12" fill="#fff"/><path d="M22 29l5 5 9-10" stroke="#55389A" stroke-width="3" fill="none"/><text x="48" y="34" fill="#fff" font-family="system-ui,sans-serif" font-size="15" font-weight="700">Transferencia realizada</text><text x="16" y="96" fill="#6B6478" font-family="system-ui,sans-serif" font-size="12">Importe</text><text x="16" y="128" fill="#1F1B2E" font-family="system-ui,sans-serif" font-size="30" font-weight="800">$ 120.000,00</text>${RC.map((r,i)=>`<line x1="16" x2="224" y1="${150+i*34}" y2="${150+i*34}" stroke="#E6E0EF"/><text x="16" y="${168+i*34}" fill="#6B6478" font-family="system-ui,sans-serif" font-size="11">${r[0]}</text><text x="224" y="${168+i*34}" text-anchor="end" fill="#1F1B2E" font-family="system-ui,sans-serif" font-size="13" font-weight="700">${r[1]}</text>`).join('')}</svg>`}
+function wave(){const h=[6,12,18,10,22,14,8,20,26,12,16,24,10,6,18,22,12,8,20,14,10,18,6,12];return `<svg viewBox="0 0 120 30" width="150" height="30" aria-hidden="true">${h.map((v,i)=>`<rect x="${i*5}" y="${15-v/2}" width="3" height="${v}" rx="1.5" fill="#55389A"/>`).join('')}</svg>`}
+const CASES=[
+{id:'c1',name:'Lucía Benítez',phone:'+54 9 11 ····-4821',st:'needs_answer',min:12,v:2,
+ want:'Quiere esperar al próximo vivo para llegar al envío gratis. ¿Dejamos la bolsa abierta?',
+ thread:[{d:'Ayer'},{w:'t',h:'18:02',tx:'¡Hola Lu! Tu bolsa G1952 va por $98.000. Con $150.000 el envío es gratis 🚚'},{d:'Hoy'},{w:'c',h:'10:41',audio:'0:14',tr:'Hola Katia, ¿cómo andás? Mirá, estaba pensando que prefiero esperar al próximo vivo para llegar al envío gratis. ¿Se puede dejar la bolsa abierta hasta entonces?'}],
+ q:{tx:'Lucía quiere esperar al próximo vivo. ¿Hasta cuándo dejamos abierta la bolsa G1952?',why:'Lo pregunto porque es una decisión de plata y no hay una regla activa para esto (regla 9).',o:['Dejarla abierta hasta el vivo del jueves 4/12','Dejarla abierta hasta fin de mes, sin fecha de vivo','No prometer nada: pedirle que cierre ahora y cobrar el envío']},
+ tramo:[],later:[{k:'Mensaje a la clienta',type:'customer_message',title:'Responderle según lo que elijas',text:'¡Dale Lu, sin problema! 💜 Te dejo la bolsa G1952 abierta hasta el vivo…'},{k:'Espera',type:'wait',title:'Esperar al próximo vivo'}],
+ f:{saldo:'$ 98.000',bolsa:'G1952 · abierta · 7 prendas',min:'$ 150.000 · faltan $ 52.000',x:[['Pagado','$ 0']]}},
+{id:'c4',name:'Agustina Paz',phone:'+54 9 351 ····-9034',st:'to_review',min:1680,v:1,
+ want:'Contestó «Ok» al recordatorio del saldo de $ 38.500. No hay nada para cargar todavía.',
+ thread:[{d:'Ayer'},{w:'t',h:'14:20',tx:'Hola Agus! Te recuerdo que tenés $38.500 de saldo en la bolsa G1940. ¿Me pasás el comprobante cuando puedas? 💜'},{w:'c',h:'20:05',tx:'Ok'}],
+ tramo:[{k:'Espera',type:'wait',title:'Esperar el comprobante de $ 38.500',data:[['Seguimiento','miércoles 2/12'],['Si no responde','propone un recordatorio']]}],
+ later:[{k:'Tarea manual',type:'register_payment',title:'Registrar el pago cuando llegue',data:[['Monto','$ 38.500'],['Bolsa','G1940']]}],
+ f:{saldo:'$ 38.500',bolsa:'G1940 · abierta · 5 prendas',min:'$ 150.000 · cumplida',x:[['Último pago','hace 12 días']]}},
+{id:'c3',name:'Camila Sosa',phone:'+54 9 341 ····-2275',st:'to_review',min:300,v:2,changed:true,chg:'v1 → v2: ahora también propone verificar el total de la bolsa.',
+ want:'Pide sumar 4 musculosas (2 M, 1 S, 1 L) al pedido G1951.',
+ thread:[{d:'Hoy'},{w:'c',h:'09:58',tx:'Katia, ¿me podés sumar 4 musculosas al pedido? 2 en M, 1 en S y 1 en L 🙏'}],
+ tramo:[{k:'Tarea manual',type:'team_task',title:'Agregar 4 musculosas al pedido G1951',data:[['Producto','Musculosa K&P lisa'],['Cantidades','M×2 · S×1 · L×1'],['Precio unitario','$ 14.500'],['Subtotal','$ 58.000']],note:'Se carga a mano en PampaServers. En modo sombra no se ejecuta.'},{k:'Mensaje a la clienta',type:'customer_message',title:'Confirmarle el pedido',text:'¡Listo Cami! Te sumé las 4 musculosas a tu bolsa G1951 (2 M, 1 S y 1 L). Con eso llegás justo a los $150.000 y el envío te sale gratis 🎉'},{k:'Espera',type:'wait',title:'Esperar su respuesta'}],
+ later:[{k:'Tarea manual',type:'register_payment',title:'Registrar el pago cuando mande el comprobante',data:[['Monto','$ 150.000 (a confirmar)'],['Bolsa','G1951']]}],
+ f:{saldo:'$ 92.000',bolsa:'G1951 · abierta · 6 prendas',min:'$ 150.000 · con las 4 llega justo',x:[['Con las musculosas','$ 150.000']]}},
+{id:'c2',name:'Romina Acuña',phone:'+54 9 11 ····-7716',st:'to_review',min:160,v:3,changed:true,chg:'v2 → v3: se agregó el paso de avisarle que puede cerrar la bolsa cuando quiera.',
+ diff:'Romina escribió a las 21:31 «¿puedo sumar una remera más?» y el agente reescribió el mensaje del paso 2. Revisá el plan nuevo (v4) antes de aprobar.',
+ want:'Pagó $ 120.000 de la bolsa G1947 y avisa «Listo». Registrar el pago y confirmarle.',
+ thread:[{d:'Ayer'},{w:'t',h:'18:40',tx:'Hola Romi! Tu bolsa G1947 tiene un saldo de $120.000 💜'},{w:'c',h:'18:52',tx:'Dale, ahora te transfiero'},{d:'Hoy'},{w:'c',h:'21:12',img:1},{w:'c',h:'21:12',tx:'Listo'}],
+ tramo:[{k:'Tarea manual',type:'register_payment',title:'Registrar el pago en PampaServers',receipt:1,data:[['Monto','$ 120.000'],['Cuenta','GALICIA K Y P'],['Operación','0048213597'],['Bolsa','G1947']],note:'Se carga a mano en PampaServers. En modo sombra no se ejecuta.'},{k:'Mensaje a la clienta',type:'customer_message',title:'Confirmarle el pago',text:'¡Recibido, Romi! 💜 Ya te cargué los $120.000 de la bolsa G1947. Cuando quieras cerrarla, avisame y la pasamos a despacho.'},{k:'Espera',type:'wait',title:'Esperar a que Romina cierre la bolsa'}],
+ later:[{k:'Tarea manual',type:'dispatch',title:'Pasar la bolsa G1947 a despacho',data:[['Condición','dice que cierra la bolsa'],['Saldo','$ 0'],['Datos de envío','completos']]},{k:'Mensaje a la clienta',type:'customer_message',title:'Avisarle que salió a despacho',text:'Tu bolsa ya está en despacho 💜'}],
+ f:{saldo:'$ 120.000',bolsa:'G1947 · abierta · 14 prendas',min:'$ 150.000 · cumplida',x:[['Saldo al registrar el pago','$ 0'],['Compras','$ 187.500']]}},
+{id:'c5',name:'Paula Giménez',phone:'+54 9 261 ····-5503',st:'wait_overdue',min:3060,v:1,
+ want:'Hace 2 días que no manda el comprobante de $ 64.000.',
+ thread:[{d:'Hace 2 días'},{w:'t',h:'11:15',tx:'Paula, quedamos a la espera del comprobante de $64.000 🙌'}],
+ tramo:[{k:'Mensaje a la clienta',type:'customer_message',title:'Seguimiento amable',text:'Hola Pau! ¿Pudiste hacer la transferencia de los $64.000? Si ya la hiciste, mandame el comprobante y lo cargo 💜'},{k:'Espera',type:'wait',title:'Esperar el comprobante'}],
+ later:[{k:'Tarea manual',type:'register_payment',title:'Registrar el pago cuando llegue',data:[['Monto','$ 64.000'],['Bolsa','G1944']]}],
+ f:{saldo:'$ 64.000',bolsa:'G1944 · abierta · 4 prendas',min:'$ 150.000 · no alcanza',x:[['Último contacto','hace 2 días']]}}];
+const INIT=JSON.stringify(CASES);
+const OTHERS={wait:[['Micaela Torres','Esperando a la clienta · el comprobante de $ 22.000','3 h'],['Sol Ferreyra','Esperando al equipo · consulta de despacho','1 h 10 min']],pend:[['Jimena Ríos','Pendiente · cambio de dirección por fuera del agente','1 d']],done:[['Brenda Luna','Resuelto · bolsa G1938 en despacho','ayer']]};
+const TABS=[['mine','Para mí'],['wait','Esperas 4'],['pend','Pendientes 2'],['done','Resueltos']];
+const S={sel:'c1',tab:'mine',pend:false};
+const cur=()=>CASES.find(c=>c.id===S.sel&&!c.done)||null;
+const order=()=>CASES.filter(c=>!c.done).sort((a,b)=>(RANK[a.st]-RANK[b.st])||(b.min-a.min));
+function fmt(m){if(m<60)return m+' min';if(m<1440){const r=m%60;return Math.floor(m/60)+' h'+(r?' '+r+' min':'')}return Math.floor(m/1440)+' d '+Math.floor(m%1440/60)+' h'}
+const chip=c=>`<span class="chip s-${c.st}"><span aria-hidden="true">${ST[c.st][1]}</span> ${ST[c.st][0]}</span>`;
+const mark=c=>c.changed?`<span class="chg"><span aria-hidden="true">↻</span> Plan cambió</span>`:'';
+const rowHTML=c=>`<li><button class="row" data-act="open" data-id="${c.id}"${c.id===S.sel?' aria-current="true"':''}><span class="rn">${esc(c.name)}</span><span class="rt"><span class="sr">Hace </span>${fmt(c.min)}</span><span class="rw">${esc(c.want)}</span><span class="rm">${chip(c)}${mark(c)}</span></button></li>`;
+const tabsHTML=()=>`<div class="tabs" role="group" aria-label="Pestañas de la bandeja">${TABS.map(t=>`<button data-act="tab" data-tab="${t[0]}"${S.tab===t[0]?' aria-current="true"':''}>${t[1]}</button>`).join('')}</div>`;
+function listHTML(){if(S.tab!=='mine')return `<ul class="other" aria-label="Ejemplo">${OTHERS[S.tab].map(o=>`<li><strong>${o[0]}</strong> · ${o[1]} · ${o[2]}</li>`).join('')}<li class="note">Pestaña secundaria: se muestran 1 o 2 filas de ejemplo.</li></ul>`;
+ const o=order();if(!o.length)return `<p class="empty"><strong>Bandeja al día.</strong> No queda nada por responder ni revisar. Cuando entre un mensaje nuevo aparece acá solo.</p>`;
+ const G=[['needs_answer','Necesita respuesta'],['to_review','Por revisar · las más viejas primero'],['wait_overdue','Esperas vencidas']];
+ return G.map(([k,l])=>{const a=o.filter(c=>c.st===k);return a.length?`<section class="grp" aria-label="${l}"><h3>${l} (${a.length})</h3><ul>${a.map(rowHTML).join('')}</ul></section>`:''}).join('')}
+const inboxHTML=()=>tabsHTML()+listHTML();
+const headHTML=c=>`<div class="chead"><h2 id="ch" tabindex="-1">${esc(c.name)}</h2>${chip(c)}<span class="el">hace ${fmt(c.min)}</span><span class="ph">${c.phone}</span></div>${c.changed?`<p class="seen"><span aria-hidden="true">↻</span> El plan cambió desde tu última vista. ${esc(c.chg)}</p>`:''}`;
+const wantsHTML=c=>`<section class="wants" aria-labelledby="wh-${c.id}"><h3 class="lab" id="wh-${c.id}">Qué quiere ahora</h3><p>${esc(c.want)}</p></section>`;
+function threadHTML(c){return `<ol class="thread" aria-label="Hilo con ${esc(c.name)}">${c.thread.map(m=>{if(m.d)return `<li class="day">${m.d}</li>`;
+ const who=m.w==='t'?'Katia / equipo':esc(c.name.split(' ')[0]);let b='';
+ if(m.img)b=`<figure>${receipt(150)}<figcaption>Imagen leída: transferencia de $ 120.000 a GALICIA K Y P, operación 0048213597.</figcaption></figure>`;
+ else if(m.audio)b=`<div class="aud"><button type="button" aria-label="Reproducir audio de ${m.audio}"><span aria-hidden="true">▶</span></button>${wave()}<span>${m.audio}</span></div><p class="tr"><b>Transcripción del audio</b>${esc(m.tr)}</p>`;
+ else b=`<p>${esc(m.tx)}</p>`;
+ return `<li class="msg ${m.w}"><div class="who">${who} · ${m.h}</div>${b}</li>`}).join('')}</ol>`}
+const fichaHTML=c=>`<section class="ficha" aria-labelledby="fh-${c.id}"><h3 class="lab" id="fh-${c.id}">PampaServers · solo lectura</h3><dl><div><dt>Saldo</dt><dd class="big">${c.f.saldo}</dd></div><div><dt>Bolsa</dt><dd>${c.f.bolsa}</dd></div><div><dt>Compra mínima (envío gratis)</dt><dd>${c.f.min}</dd></div>${c.f.x.map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join('')}</dl><p class="fresh">Leído hoy 21:35</p></section>`;
+function stepHTML(s,c,n,later){const dl=s.data?`<dl>${s.data.map(d=>`<div><dt>${d[0]}</dt><dd>${esc(d[1])}</dd></div>`).join('')}</dl>`:'';
+ const th=s.receipt?`<div class="thumb" role="img" aria-label="Comprobante del cliente">${receipt(96)}</div>`:'';
+ let m='';if(s.text!==undefined){if(later)m=`<p class="ro">«${esc(s.text)}»</p>`;else{const v=c.msg??s.text;m=`<label for="m-${c.id}">Mensaje a la clienta, con la voz de Katia (editable)</label><textarea id="m-${c.id}" data-orig="${esc(s.text)}">${esc(v)}</textarea><p class="edited" id="ed-${c.id}"${v===s.text?' hidden':''}>Editado: al aprobar se guarda la diferencia con lo propuesto.</p>`}}
+ return `<li class="step ${later?'later':'now'}"><div class="sh"><span class="n">${n}</span><span class="kind">${s.k}</span><code>${s.type}</code></div><h4>${esc(s.title)}</h4>${dl||th?`<div class="sb">${th}${dl}</div>`:''}${m}${s.note?`<p class="note">${esc(s.note)}</p>`:''}</li>`}
+function planHTML(c){let n=0;const st=c.stale?`<div class="stale" id="stale" role="alert" tabindex="-1"><strong><span aria-hidden="true">⚠</span> El plan cambió</strong><p>${esc(c.diff||'Entró un mensaje nuevo y el agente rehízo el plan.')} No se registró nada.</p><button class="btn primary" data-act="refresh">Ver el plan nuevo</button></div>`:'';
+ const t=c.tramo.length?`<ol class="plan" aria-label="Tramo actual">${c.tramo.map(s=>stepHTML(s,c,++n,false)).join('')}</ol>`:`<p class="empty">Todavía no hay propuesta: el agente espera tu respuesta para armar el plan.</p>`;
+ const l=c.later.length?`<p class="cut" role="separator"><span><span aria-hidden="true">⏸</span> El plan se frena acá; lo que sigue vuelve a pedir aprobación</span></p><ol class="plan" aria-label="Pasos posteriores, atenuados">${c.later.map(s=>stepHTML(s,c,++n,true)).join('')}</ol>`:'';
+ return `${st}<div class="plan-h"><h3>Tramo actual</h3><span class="ver">plan v${c.stale?c.v+1:c.v}</span></div>${t}${l}`}
+function questionHTML(c){if(!c.q)return '';if(c.answered)return `<section class="q" aria-label="Pregunta respondida"><h3>Respuesta guardada</h3><p>«${esc(c.answered)}»</p><p class="why">El agente está replanificando. No se envió nada.</p></section>`;
+ return `<section class="q" aria-labelledby="qh-${c.id}"><h3 id="qh-${c.id}">El agente te pregunta</h3><p><strong>${esc(c.q.tx)}</strong></p><p class="why">${esc(c.q.why)}</p><fieldset><legend class="sr">Opciones</legend>${c.q.o.map((o,i)=>`<label class="opt"><input type="radio" name="q-${c.id}" value="${esc(o)}"${i===0?' id="q0"':''}> <span>${esc(o)}</span></label>`).join('')}<label for="qo" class="lab" style="margin:6px 0 0">O escribí otra respuesta</label><input type="text" id="qo" autocomplete="off"></fieldset><p class="qerr" id="qe" hidden>Elegí una opción o escribí tu respuesta.</p><div><button class="btn primary" data-act="answer">Responder y replanificar <kbd>R</kbd></button></div></section>`}
+function actionsHTML(c){const na=c.st==='needs_answer';
+ return `<div class="actions" role="group" aria-label="Acciones del caso"><button class="btn primary" data-act="approve"${na?' aria-disabled="true" data-why="Primero respondé la pregunta: el agente todavía no armó la propuesta."':''}>Aprobar tramo <kbd>A</kbd></button><button class="btn" data-act="edit"${na?' aria-disabled="true" data-why="Todavía no hay mensaje para editar."':''}>Editar mensaje <kbd>E</kbd></button><button class="btn" data-act="pend">Dejar pendiente <kbd>P</kbd></button></div><p class="hint">${na?'Aprobar está deshabilitado: respondé la pregunta para que el agente arme la propuesta.':'Modo sombra: queda registrado con el plan v'+c.v+'; no se envía ni se ejecuta nada.'}</p>${S.pend?`<form class="pf" data-form="pend"><label for="pm">Motivo para dejarlo pendiente (obligatorio)</label><textarea id="pm" aria-describedby="pe" aria-required="true"></textarea><p class="err" id="pe" hidden>Escribí un motivo para dejarlo pendiente.</p><div class="row2"><button class="btn primary" type="submit">Dejar pendiente</button><button class="btn" type="button" data-act="cancelpend">Cancelar</button></div></form>`:''}`}
+const keysHTML=()=>`<div class="keys" role="group" aria-label="Atajos de teclado"><span><kbd>A</kbd> aprobar</span><span><kbd>E</kbd> editar</span><span><kbd>P</kbd> pendiente</span><span><kbd>R</kbd> responder</span><span><kbd>J</kbd> siguiente</span><span><kbd>K</kbd> anterior</span><span><kbd>Esc</kbd> salir del campo</span></div>`;
+const demoHTML=()=>`<div class="demo"><span>Estados de ejemplo:</span><button data-act="stale">Simular: el plan cambió</button><button data-act="reset">Reiniciar demo</button></div>`;
+const shadowHTML=()=>`<div class="shadow" role="status"><strong><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><circle cx="7" cy="7" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M7 1a6 6 0 0 0 0 12z" fill="currentColor"/></svg>Modo sombra</strong><span>Aprobar registra tu decisión. No se envía ni se ejecuta nada.</span></div>`;
+const emptyHTML=()=>`<div class="empty"><strong>Bandeja al día.</strong> No quedan casos para revisar.</div>`;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),7000)}
+function go(d){const l=order();if(!l.length)return;const i=l.findIndex(c=>c.id===S.sel);S.sel=l[(i+d+l.length)%l.length].id;S.pend=false}
+function act(a,el){const c=cur();let f='#ch';
+ if(['approve','edit','pend','answer','refresh','stale'].includes(a)&&!c)return;
+ switch(a){
+ case'open':S.sel=el.dataset.id;S.pend=false;f='row';break;
+ case'tab':S.tab=el.dataset.tab;f='tab';break;
+ case'next':go(1);break;case'prev':go(-1);break;
+ case'approve':if(c.st==='needs_answer'){toast('Primero respondé la pregunta: el agente todavía no armó la propuesta.');f=null;break}
+  if(c.stale){toast('El plan cambió: no se registró nada. Mirá el plan nuevo antes de aprobar.');f='#stale';break}
+  {const l=order(),i=l.indexOf(c);c.done=1;const n=l[i+1]||l[i-1]||null;S.sel=n?n.id:null;S.pend=false;toast('Tramo aprobado y registrado (plan v'+c.v+'). Modo sombra: no se envió ni se ejecutó nada. Pasamos al siguiente.')}break;
+ case'edit':f='#m-'+c.id;if(!$(f)){toast('Este caso todavía no tiene mensaje para editar.');f=null}break;
+ case'pend':S.pend=true;f='#pm';break;
+ case'cancelpend':S.pend=false;f='#ch';break;
+ case'respond':f='#q0';if(!c||!c.q||c.answered){toast('Este caso no tiene una pregunta abierta.');f=null}break;
+ case'answer':{const r=$('input[name=q-'+c.id+']:checked'),o=($('#qo').value||'').trim(),v=o||(r&&r.value);if(!v){$('#qe').hidden=false;f='#q0';break}c.answered=v;toast('Respuesta guardada. El agente está replanificando; no se envió nada.');f='#ch';break}
+ case'refresh':c.stale=false;c.v++;c.changed=false;toast('Plan actualizado a v'+c.v+'. Revisá los pasos antes de aprobar.');break;
+ case'stale':c.stale=true;f='#stale';break;
+ case'reset':CASES.splice(0,CASES.length,...JSON.parse(INIT));S.sel='c1';S.pend=false;S.tab='mine';break}
+ if(window.after)after(a);redraw(f)}
+function redraw(f){draw();if(!f)return;const e=f==='row'?$('.row[aria-current]'):f==='tab'?$('.tabs [aria-current]'):$(f);if(e)e.focus()}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(el)act(el.dataset.act,el)});
+document.addEventListener('submit',e=>{if(e.target.dataset.form!=='pend')return;e.preventDefault();const v=$('#pm').value.trim(),c=cur();if(!v){$('#pe').hidden=false;$('#pm').setAttribute('aria-invalid','true');$('#pm').focus();return}
+ const l=order(),i=l.indexOf(c);c.done=1;const n=l[i+1]||l[i-1]||null;S.sel=n?n.id:null;S.pend=false;toast('Caso dejado pendiente. Motivo guardado: «'+v+'». No se envió nada.');redraw('#ch')});
+document.addEventListener('input',e=>{if(!e.target.matches('textarea[data-orig]'))return;const c=cur();c.msg=e.target.value;$('#ed-'+c.id).hidden=e.target.value===e.target.dataset.orig});
+document.addEventListener('keydown',e=>{const t=e.target;if(e.metaKey||e.ctrlKey||e.altKey)return;
+ if(t.matches('input,textarea,select')){if(e.key==='Escape')t.blur();return}
+ const m={a:'approve',e:'edit',p:'pend',j:'next',k:'prev',r:'respond',b:'view'}[e.key.toLowerCase()];if(m){e.preventDefault();act(m,t)}});
+
+S.view='case';
+function after(a){if(a==='view')S.view=S.view==='case'?'inbox':'case';if(a==='open')S.view='case'}
+function draw(){const c=cur(),full=S.view==='inbox';
+ $('#sh').innerHTML=shadowHTML();$('#keys').innerHTML=keysHTML();$('#demo').innerHTML=demoHTML();
+ const v=$('#vt');v.setAttribute('aria-pressed',full);v.innerHTML=(full?'Volver al caso':'Ver bandeja completa')+' <kbd>B</kbd>';
+ const o=order();$('#strip').classList.toggle('hide',full);
+ $('#strip').innerHTML=`<h2 class="lab">Cola · ${o.length} para mí, en orden de prioridad</h2><ul>${o.map(rowHTML).join('')}</ul>`;
+ if(full){$('#body').className='full';$('#body').innerHTML='<h2>Bandeja</h2>'+inboxHTML();return}
+ $('#body').className='case';
+ $('#body').innerHTML=c?`<section class="cmain" aria-label="Plan de ${esc(c.name)}"><div>${headHTML(c)}</div>${wantsHTML(c)}${questionHTML(c)}<div>${planHTML(c)}</div><div class="actbar">${actionsHTML(c)}</div></section><aside class="side" aria-label="Hilo y ficha">${fichaHTML(c)}<div class="lab" style="margin:0">Hilo completo</div>${threadHTML(c)}</aside>`:emptyHTML()}
+redraw(null);
+</script></body></html>
