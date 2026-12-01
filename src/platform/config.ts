@@ -18,6 +18,8 @@ const schema = z.object({
   SESSION_SECRET: z.string().min(32, 'mínimo 32 caracteres'),
   // Solo para desarrollo local por http: sin `Secure` la cookie viaja por http.
   PANEL_INSECURE_COOKIE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  // `true` detrás de un proxy (Traefik): req.ip pasa a ser el cliente real de X-Forwarded-For. Con el puerto publicado directo, dejar `false`.
+  TRUST_PROXY: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
   MEDIA_MAX_BYTES: z.coerce.number().int().positive().default(104857600),
 });
 

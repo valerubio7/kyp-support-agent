@@ -47,7 +47,8 @@ Para vaciar la bandeja y empezar a contar desde ahora: `DATABASE_URL=... bun run
 | `PANEL_PASSWORD_HASH` | Hash (argon2id o bcrypt) de la contraseña única del panel. Obligatorio. Se genera con `bun run hash-password` (lee la contraseña por stdin, sin eco). Ojo: en `.env` de docker compose, escapá cada `$` del hash como `$$`. |
 | `SESSION_SECRET` | Secreto para firmar la cookie de sesión del panel (mínimo 32 caracteres, p. ej. `openssl rand -hex 32`). Obligatorio. |
 | `PANEL_INSECURE_COOKIE` | `true` quita `Secure` de la cookie: solo para desarrollo local por http (default `false`). |
-| `APP_PORT` | Puerto publicado de `app` (default 3000). |
+| `TRUST_PROXY` | `true` confía en `X-Forwarded-For` (detrás de Traefik) para la IP del cliente. Default `false`; compose lo pone en `true`, y el override local en `false`. |
+| `APP_PORT` | Puerto publicado de `app` en local, vía `docker-compose.override.yml` (default 3000). |
 | `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
 
 La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `PAMPASERVERS_URL`, `PAMPASERVERS_API_KEY`, `MEDIA_DIR`, `PANEL_PASSWORD_HASH`, `SESSION_SECRET` (y opcionales `PANEL_INSECURE_COOKIE`, `PORT`, `DEEPSEEK_MODEL`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
@@ -56,7 +57,8 @@ Al arrancar aplica las migraciones pendientes de `migrations/`.
 ## Despliegue (Dokploy / docker compose)
 
 `docker-compose.yml` define `app`, `waha` y `postgres` con volúmenes persistentes (`pgdata`, `waha_sessions`, `media`).
-Solo `app` se publica (en Dokploy, dominio + TLS por Traefik). Postgres no se publica y WAHA solo escucha en `127.0.0.1`.
+`app` solo se expone a Traefik (dominio en Dokploy); en local `docker-compose.override.yml` publica `APP_PORT`. Postgres no se publica y WAHA solo escucha en `127.0.0.1`.
+Guía paso a paso para Dokploy: `docs/deploy-dokploy.md`.
 `GET /health` devuelve `200 {"ok":true}` si la base responde, `503` si no.
 
 ## Vincular WhatsApp (WAHA)

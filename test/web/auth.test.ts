@@ -13,9 +13,9 @@ beforeAll(async () => {
 
 const stubPool = { query: async () => ({}) } as unknown as pg.Pool;
 let clock = 1_700_000_000_000;
-function server(o: { secret?: string; insecure?: boolean } = {}) {
+function server(o: { secret?: string; insecure?: boolean; trustProxy?: boolean } = {}) {
   const auth = panelAuth({ passwordHash: hash, sessionSecret: o.secret ?? SECRET, insecureCookie: o.insecure, now: () => clock });
-  return buildServer({ pool: stubPool, routes: [auth.plugin, panelPage(auth)] });
+  return buildServer({ pool: stubPool, routes: [auth.plugin, panelPage(auth)], trustProxy: o.trustProxy });
 }
 const form = { 'content-type': 'application/x-www-form-urlencoded' };
 const login = (app: ReturnType<typeof server>, password: string, ip = '10.0.0.1') =>
@@ -130,6 +130,23 @@ describe('panel auth (S1)', () => {
       await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': `9.9.9.${i}` }, payload: 'password=mala', remoteAddress: '10.0.0.30' });
     const r = await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': '1.1.1.1' }, payload: 'password=correcta', remoteAddress: '10.0.0.30' });
     expect(r.statusCode).toBe(429);
+  });
+
+  it('con trustProxy, un X-Forwarded-For inventado por el cliente no da un contador nuevo (solo cuenta el salto del proxy)', async () => {
+    const app = server({ trustProxy: true });
+    for (let i = 0; i < 5; i++)
+      await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': `6.6.6.${i}, 8.8.4.4` }, payload: 'password=mala', remoteAddress: '10.0.0.50' });
+    const r = await app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': '7.7.7.7, 8.8.4.4' }, payload: 'password=correcta', remoteAddress: '10.0.0.50' });
+    expect(r.statusCode).toBe(429);
+  });
+
+  it('con trustProxy el límite se cuenta por el cliente de X-Forwarded-For, no por el proxy', async () => {
+    const app = server({ trustProxy: true });
+    const xff = (ip: string, password: string) =>
+      app.inject({ method: 'POST', url: '/login', headers: { ...form, 'x-forwarded-for': ip }, payload: `password=${password}`, remoteAddress: '10.0.0.31' });
+    for (let i = 0; i < 5; i++) expect((await xff('7.7.7.7', 'mala')).statusCode).toBe(401);
+    expect((await xff('7.7.7.7', 'correcta')).statusCode).toBe(429);
+    expect((await xff('8.8.8.8', 'correcta')).statusCode).toBe(302);
   });
 
   it('cookie con exp no numérico, ausente o payload que no es objeto → rechazada', async () => {

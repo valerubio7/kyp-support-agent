@@ -1,0 +1,8 @@
+# Solo desarrollo local: `docker compose up` lo carga solo; Dokploy no (usa -f docker-compose.yml).
+services:
+  app:
+    environment:
+      # Puerto publicado directo, sin proxy: no hay que confiar en X-Forwarded-For.
+      TRUST_PROXY: "false"
+    ports:
+      - "${APP_PORT:-3000}:3000"

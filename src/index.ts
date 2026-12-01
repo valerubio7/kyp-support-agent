@@ -46,6 +46,7 @@ const backoffice = createPampaServers({ url: config.PAMPASERVERS_URL, apiKey: co
 const auth = panelAuth({ passwordHash: config.PANEL_PASSWORD_HASH, sessionSecret: config.SESSION_SECRET, insecureCookie: config.PANEL_INSECURE_COOKIE });
 const app = buildServer({
   pool,
+  trustProxy: config.TRUST_PROXY,
   routes: [
     auth.plugin,
     panelPage(auth),
