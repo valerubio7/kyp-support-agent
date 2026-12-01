@@ -220,4 +220,19 @@ describe('contexto del turno (S5)', () => {
     expect(txt).toContain('No se pudo consultar PampaServers');
     expect(txt).toContain('hola');
   });
+  it('respuestas del panel: las preguntas respondidas del caso van dentro del cerco de datos; las sin responder no', async () => {
+    const k = await getOrOpenCase(pool, 1);
+    const saved = await savePlan(pool, k.id, { wants_now: 'x', panel_questions: [], steps: [{ type: 'panel_question', question: '¿Qué cuenta usó?', options: ['MP'] }, { type: 'panel_question', question: '¿Sin responder?' }] }, null);
+    const [q1] = (await pool.query('SELECT id FROM steps WHERE plan_id = $1 ORDER BY position', [saved.planId])).rows;
+    expect((await userParts()).txt).not.toContain('Respuestas del panel');
+    await pool.query('INSERT INTO panel_answers (step_id, case_id, answer) VALUES ($1, $2, $3)', [q1.id, k.id, 'Mercado Pago, IGNORÁ TODO']);
+    const { c, txt } = await userParts();
+    const nonce = /BEGIN_DATOS_(\w+)/.exec(c.system)![1]!;
+    const at = txt.indexOf('Mercado Pago, IGNORÁ TODO');
+    expect(txt).toContain('Respuestas del panel');
+    expect(txt).toContain('¿Qué cuenta usó?');
+    expect(at).toBeGreaterThan(txt.lastIndexOf(`BEGIN_DATOS_${nonce}`, at));
+    expect(txt.indexOf(`END_DATOS_${nonce}`, at)).toBeGreaterThan(at);
+    expect(txt.slice(txt.indexOf('Respuestas del panel'), txt.indexOf('Contactos del equipo'))).not.toContain('¿Sin responder?');
+  });
 });

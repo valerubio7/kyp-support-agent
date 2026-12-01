@@ -113,3 +113,5 @@ export function panelAuth({ passwordHash, sessionSecret, insecureCookie = false,
 
   return { plugin, requireSession, requireSameOrigin };
 }
+
+export type PanelAuth = ReturnType<typeof panelAuth>;

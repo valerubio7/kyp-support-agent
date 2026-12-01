@@ -31,8 +31,8 @@ const columns = async (t: string) =>
 describe('migraciones (S2)', () => {
   it('crea customers, team_contacts y messages con sus columnas', async () => {
     const applied = await runMigrations(pool);
-    expect(applied).toEqual(['001_init.sql', '002_transcripts.sql', '003_cases.sql', '004_replan_lease.sql']);
-    expect(await tables()).toEqual(['cases', 'customers', 'messages', 'plans', 'replan_queue', 'schema_migrations', 'steps', 'team_contacts']);
+    expect(applied).toEqual(['001_init.sql', '002_transcripts.sql', '003_cases.sql', '004_replan_lease.sql', '005_approvals.sql']);
+    expect(await tables()).toEqual(['approvals', 'cases', 'customers', 'messages', 'panel_answers', 'plans', 'replan_queue', 'schema_migrations', 'steps', 'team_contacts']);
     expect(await columns('customers')).toEqual(
       expect.arrayContaining(['phone', 'whatsapp_lid', 'name', 'backoffice_id']),
     );
