@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test';
-import { catchUp } from '../../src/conversations/catchup.js';
+import { catchUp, catchUpWithRetry } from '../../src/conversations/catchup.js';
 import { runMigrations } from '../../src/platform/migrate.js';
 import { createWaha } from '../../src/messaging/waha/client.js';
 import { freshPool } from '../helpers.js';
@@ -106,7 +106,7 @@ describe('puesta al día (S6)', () => {
   it('WAHA responde error → resuelve, loguea y no guarda nada', async () => {
     failChats = true;
     const logs: unknown[][] = [];
-    await expect(run((...a) => logs.push(a))).resolves.toBeUndefined();
+    await expect(run((...a) => logs.push(a))).resolves.toBe(false);
     expect(logs).toHaveLength(1);
     expect(String(logs[0]![0])).toMatch(/puesta al día/i);
     expect(await count()).toBe(0);
@@ -115,7 +115,7 @@ describe('puesta al día (S6)', () => {
   it('WAHA caído → resuelve y loguea', async () => {
     await stub.close();
     const logs: unknown[][] = [];
-    await expect(run((...a) => logs.push(a))).resolves.toBeUndefined();
+    await expect(run((...a) => logs.push(a))).resolves.toBe(false);
     expect(logs).toHaveLength(1);
     stub = await startStub(() => [200, {}]);
   });
@@ -218,5 +218,34 @@ describe('puesta al día — ids de chat como objeto (motor WEBJS) (S6)', () => 
     } finally {
       chats.splice(0, chats.length, ...original);
     }
+  });
+});
+
+describe('puesta al día con reintentos', () => {
+  const flaky = (failures: number) => {
+    const waha = createWaha({ url: stub.url, apiKey: 'secret', session: 'sess' });
+    let calls = 0;
+    return {
+      port: { ...waha, listRecentChats: async (n: number) => (++calls <= failures ? Promise.reject(new Error('422 sincronizando')) : waha.listRecentChats(n)) },
+      calls: () => calls,
+    };
+  };
+  const retry = (port: ReturnType<typeof flaky>['port'], logs: string[], maxAttempts = 10) =>
+    catchUpWithRetry({ pool, messaging: port, mediaDir: dir, log: (...a) => logs.push(a.join(' ')) }, { maxAttempts, delayMs: 0, sleep: async () => {} });
+
+  it('reintenta mientras falle el listado; al lograrlo ingesta una sola vez', async () => {
+    const f = flaky(3);
+    await retry(f.port, []);
+    expect(f.calls()).toBe(4);
+    expect(await count()).toBe(3);
+  });
+
+  it('si siempre falla, se rinde tras maxAttempts, lo loguea y no lanza', async () => {
+    const f = flaky(99);
+    const logs: string[] = [];
+    await retry(f.port, logs, 4);
+    expect(f.calls()).toBe(4);
+    expect(await count()).toBe(0);
+    expect(logs.some((l) => /renunci|rinde|abandon/i.test(l))).toBe(true);
   });
 });

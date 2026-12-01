@@ -1,4 +1,8 @@
-import { catchUp } from './conversations/catchup.js';
+import { createDeepSeek } from './agent/deepseek/client.js';
+import { makeReplanHandler } from './agent/turn.js';
+import { createPampaServers } from './backoffice/pampaservers/client.js';
+import { scheduleReplan, startReplanPoller } from './cases/queue.js';
+import { catchUpWithRetry } from './conversations/catchup.js';
 import { ingestMessage } from './conversations/ingest.js';
 import { createWaha } from './messaging/waha/client.js';
 import { wahaWebhook } from './messaging/waha/webhook.js';
@@ -6,6 +10,7 @@ import { loadConfig } from './platform/config.js';
 import { createPool } from './platform/db.js';
 import { buildServer } from './platform/http.js';
 import { runMigrations } from './platform/migrate.js';
+import { createGroq } from './transcription/groq/client.js';
 
 let config;
 try {
@@ -25,12 +30,31 @@ const waha = createWaha({
   session: config.WAHA_SESSION,
   mediaMaxBytes: config.MEDIA_MAX_BYTES,
 });
-const deps = { pool, messaging: waha, mediaDir: config.MEDIA_DIR };
+// Agrupado (S4): cada mensaje nuevo de la clienta o del celular propio corre la replanificación a 90 s.
+const REPLAN_DELAY_MS = 90_000;
+const deps = {
+  pool,
+  messaging: waha,
+  mediaDir: config.MEDIA_DIR,
+  transcriber: createGroq({ apiKey: config.GROQ_API_KEY }),
+  onCustomerActivity: (customerId: number, origin: string) => scheduleReplan(pool, customerId, origin, REPLAN_DELAY_MS),
+};
 const app = buildServer({
   pool,
   routes: [wahaWebhook({ hmacKey: config.WAHA_HMAC_KEY, resolveLid: waha.resolveLid, onMessage: (m) => ingestMessage(deps, m) })],
 });
 await app.listen({ port: config.PORT, host: '0.0.0.0' });
 console.log(`Escuchando en :${config.PORT}`);
-// Sin await: los webhooks entran mientras se pone al día; catchUp no lanza.
-void catchUp(deps);
+// Sin await: los webhooks entran mientras se pone al día; catchUpWithRetry no lanza.
+void catchUpWithRetry(deps);
+// Cada replanificación vencida corre un turno del agente en sombra: propone un plan y lo guarda; no ejecuta ni envía nada.
+startReplanPoller({
+  pool,
+  intervalMs: 5_000,
+  handle: makeReplanHandler({
+    pool,
+    model: createDeepSeek({ apiKey: config.DEEPSEEK_API_KEY, model: config.DEEPSEEK_MODEL }),
+    backoffice: createPampaServers({ url: config.PAMPASERVERS_URL, apiKey: config.PAMPASERVERS_API_KEY }),
+    voicePath: new URL('../config/voice.md', import.meta.url).pathname,
+  }),
+});

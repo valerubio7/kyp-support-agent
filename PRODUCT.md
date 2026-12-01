@@ -113,6 +113,7 @@ Faltan sumar casos reales de: cambio de talle o color, reclamo por falla, client
 - La transcripción de audios es obligatoria en la primera versión. Falta elegir con qué servicio.
 
 * Un único usuario, sin sistema de usuarios, roles ni permisos.
+* Una bolsa pasa a despacho solo cuando la clienta dice que la cierra. Pagar el saldo completo no alcanza.
 * Por ahora el agente no se usa en grupos de WhatsApp: ni los lee ni les escribe. Al equipo se le escribe solo por chat individual.
 
 ### Abiertas

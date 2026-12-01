@@ -31,8 +31,8 @@ const columns = async (t: string) =>
 describe('migraciones (S2)', () => {
   it('crea customers, team_contacts y messages con sus columnas', async () => {
     const applied = await runMigrations(pool);
-    expect(applied).toEqual(['001_init.sql']);
-    expect(await tables()).toEqual(['customers', 'messages', 'schema_migrations', 'team_contacts']);
+    expect(applied).toEqual(['001_init.sql', '002_transcripts.sql', '003_cases.sql', '004_replan_lease.sql']);
+    expect(await tables()).toEqual(['cases', 'customers', 'messages', 'plans', 'replan_queue', 'schema_migrations', 'steps', 'team_contacts']);
     expect(await columns('customers')).toEqual(
       expect.arrayContaining(['phone', 'whatsapp_lid', 'name', 'backoffice_id']),
     );
@@ -58,6 +58,24 @@ describe('migraciones (S2)', () => {
     await expect(
       pool.query(`INSERT INTO team_contacts (name, phone) VALUES ('y','9')`),
     ).rejects.toThrow();
+  });
+
+  it('casos: un solo caso no resuelto por clienta; estados y pasos con CHECK y unicidad', async () => {
+    await runMigrations(pool);
+    await pool.query(`INSERT INTO customers (name) VALUES ('a'), ('b')`);
+    await pool.query(`INSERT INTO cases (customer_id) VALUES (1)`);
+    await expect(pool.query(`INSERT INTO cases (customer_id) VALUES (1)`)).rejects.toThrow();
+    await pool.query(`INSERT INTO cases (customer_id) VALUES (2)`);
+    await pool.query(`UPDATE cases SET status = 'resolved' WHERE customer_id = 1`);
+    await pool.query(`INSERT INTO cases (customer_id) VALUES (1)`);
+    await expect(pool.query(`UPDATE cases SET status = 'raro' WHERE customer_id = 2`)).rejects.toThrow();
+    expect((await pool.query(`SELECT status FROM cases WHERE customer_id = 2`)).rows[0].status).toBe('to_review');
+    await pool.query(`INSERT INTO plans (case_id, version, wants_now) SELECT id, 1, 'x' FROM cases WHERE customer_id = 2`);
+    await expect(pool.query(`INSERT INTO plans (case_id, version, wants_now) SELECT id, 1, 'y' FROM cases WHERE customer_id = 2`)).rejects.toThrow();
+    await pool.query(`INSERT INTO steps (plan_id, position, type, payload) VALUES (1, 0, 'wait', '{}')`);
+    expect((await pool.query(`SELECT status FROM steps`)).rows[0].status).toBe('proposed');
+    await expect(pool.query(`INSERT INTO steps (plan_id, position, type, payload) VALUES (1, 0, 'wait', '{}')`)).rejects.toThrow();
+    await expect(pool.query(`INSERT INTO steps (plan_id, position, type, payload, status) VALUES (1, 1, 'wait', '{}', 'raro')`)).rejects.toThrow();
   });
 
   it('correrlo dos veces no aplica nada nuevo', async () => {

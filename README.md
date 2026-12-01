@@ -22,12 +22,22 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 
 `src/index.ts` arranca la app. `src/platform/` (config, db, migraciones, HTTP), `src/messaging/` (puerto neutral `port.ts` y adaptador WAHA en `waha/`) y `src/conversations/` (ingesta, media, puesta al día). Los tests en `test/` espejan esas carpetas. Detalle y módulos futuros en `docs/diseno-tecnico.md` §2.
 
+## Agente en sombra
+
+Cada mensaje de una clienta programa una replanificación a los 90 s; el agente (`src/agent/`) lee el hilo, consulta PampaServers (solo lecturas) y **propone** un plan que queda en la base. No ejecuta ni envía nada. La voz y las reglas se editan en `config/voice.md` (se lee en cada turno).
+Para ver los planes: `DATABASE_URL=... bun run cases <teléfono|all>` (solo lectura).
+
 ## Variables de entorno
 
 | Variable | Uso |
 | --- | --- |
 | `POSTGRES_PASSWORD` | Contraseña de Postgres (compose arma `DATABASE_URL`). |
 | `WAHA_API_KEY` | Clave de la API de WAHA (header `X-Api-Key`). |
+| `GROQ_API_KEY` | Clave de Groq para transcribir audios (`whisper-large-v3-turbo`, español). Obligatoria. |
+| `DEEPSEEK_API_KEY` | Clave de DeepSeek para el agente. Obligatoria. |
+| `DEEPSEEK_MODEL` | Modelo del agente (default `deepseek-flash`, el que acepta imágenes y herramientas). Opcional. |
+| `PAMPASERVERS_URL` | URL base de PampaServers (lecturas). Obligatoria. |
+| `PAMPASERVERS_API_KEY` | Clave de la API de PampaServers (header `X-API-Key`). Obligatoria. |
 | `WAHA_SESSION` | Sesión de WAHA para la puesta al día al arrancar (default `default`). |
 | `WAHA_HMAC_KEY` | Clave con la que WAHA firma los webhooks. |
 | `WAHA_DASHBOARD_USERNAME` | Usuario del dashboard (y de Swagger) de WAHA. Obligatorio. |
@@ -35,7 +45,7 @@ Para correr la app local: copiá `.env.example` a `.env`, descomentá las variab
 | `APP_PORT` | Puerto publicado de `app` (default 3000). |
 | `WAHA_PORT` | Puerto de WAHA en `127.0.0.1` del servidor (default 3001). |
 
-La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `MEDIA_DIR` (y opcionales `PORT`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
+La app exige `DATABASE_URL`, `WAHA_URL`, `WAHA_API_KEY`, `WAHA_HMAC_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `PAMPASERVERS_URL`, `PAMPASERVERS_API_KEY`, `MEDIA_DIR` (y opcionales `PORT`, `DEEPSEEK_MODEL`, `WAHA_SESSION`, default `default`, y `MEDIA_MAX_BYTES`, tope por archivo de media, default 104857600 = 100 MB); si falta una, termina diciendo cuál.
 Al arrancar aplica las migraciones pendientes de `migrations/`.
 
 ## Despliegue (Dokploy / docker compose)

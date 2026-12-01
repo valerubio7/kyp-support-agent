@@ -2,6 +2,7 @@ import type pg from 'pg';
 import type { InboundMessage } from '../messaging/port.js';
 import type { ConversationDeps } from './deps.js';
 import { MEDIA_URL_MISSING, saveMedia } from './media.js';
+import { transcribeAudio } from './transcribe.js';
 
 export type IngestResult = 'stored' | 'duplicate' | 'discarded';
 
@@ -27,6 +28,8 @@ function originOf(sender: InboundMessage['sender'], fromTeamContact: boolean): s
 }
 
 /** Clasifica y guarda un mensaje neutral recibido; idempotente por whatsapp_id. Reutilizable por la puesta al día (S6). */
+const ACTIVITY_MAX_AGE_MS = 24 * 3600_000;
+
 export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): Promise<IngestResult> {
   const { pool } = deps;
   if (m.chatKind !== 'direct') return 'discarded';
@@ -37,6 +40,7 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     // Media pendiente (nunca bajada ni fallida): reintento por entrega repetida o puesta al día.
     if (m.media?.ref && media_path === null && (media_error === null || media_error === MEDIA_URL_MISSING))
       await saveMedia(deps, m, m.media.ref);
+    await transcribeAudio(deps, m.id); // no-op salvo audio con media guardada y sin transcript ni error
     return 'duplicate';
   }
 
@@ -92,7 +96,17 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
     ],
   );
   if (!r.rowCount) return 'duplicate';
-  if (m.media?.ref) await saveMedia(deps, m, m.media.ref);
-  else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
+  if (m.media?.ref) {
+    await saveMedia(deps, m, m.media.ref);
+    await transcribeAudio(deps, m.id);
+  } else if (m.media?.announced) await pool.query('UPDATE messages SET media_error = $2 WHERE whatsapp_id = $1', [m.id, MEDIA_URL_MISSING]);
+  // Solo lo reciente dispara al agente: el historial viejo que trae la puesta al día se guarda pero no genera planes.
+  const recent = Date.now() - m.sentAt.getTime() <= ACTIVITY_MAX_AGE_MS;
+  if (customerId !== null && recent && (origin === 'customer' || origin === 'phone') && deps.onCustomerActivity) {
+    // Una falla al programar la replanificación no debe perder el mensaje ya guardado.
+    await deps.onCustomerActivity(Number(customerId), origin).catch((err) =>
+      console.error('No se pudo avisar actividad de la clienta:', (err as Error).message),
+    );
+  }
   return 'stored';
 }

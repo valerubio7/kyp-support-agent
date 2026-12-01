@@ -6,7 +6,9 @@
   "scripts": {
     "start": "bun src/index.ts",
     "dev": "bun --watch src/index.ts",
-    "typecheck": "tsc --noEmit",
+    "cases": "bun scripts/cases.ts",
+    "evals": "bun evals/run.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p evals/tsconfig.json",
     "test": "bun test",
     "test:docker": "docker compose -f docker-compose.test.yml up -d --wait && TEST_DATABASE_URL=postgres://test:test@127.0.0.1:54329/test bun test; s=$?; docker compose -f docker-compose.test.yml down -v; exit $s"
   },
