@@ -30,6 +30,30 @@ function originOf(sender: InboundMessage['sender'], fromTeamContact: boolean): s
 /** Clasifica y guarda un mensaje neutral recibido; idempotente por whatsapp_id. Reutilizable por la puesta al día (S6). */
 const ACTIVITY_MAX_AGE_MS = 24 * 3600_000;
 
+const NAME_MAX_AGE_H = 24;
+
+/** Nombre agendado > de perfil; solo consulta si falta o pasaron 24 h. Nunca lanza ni pisa el nombre actual si falla. */
+async function refreshName({ pool, messaging }: ConversationDeps, customerId: number | string, contact: InboundMessage['contact']): Promise<void> {
+  if (!messaging.contactName || !contact.phone) return;
+  try {
+    const due = await pool.query(
+      `SELECT 1 FROM customers WHERE id = $1 AND (name_checked_at IS NULL OR name IS NULL OR name_checked_at < now() - make_interval(hours => $2))`,
+      [customerId, NAME_MAX_AGE_H],
+    );
+    if (!due.rowCount) return;
+    const { saved, profile } = await messaging.contactName(contact);
+    const name = saved ?? profile;
+    await pool.query(
+      `UPDATE customers SET name_checked_at = now(),
+         name = COALESCE($2, name), name_source = CASE WHEN $2::text IS NULL THEN name_source ELSE $3 END
+       WHERE id = $1`,
+      [customerId, name, saved ? 'saved' : 'profile'],
+    );
+  } catch (err) {
+    console.error('No se pudo obtener el nombre del contacto:', (err as Error).message);
+  }
+}
+
 export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): Promise<IngestResult> {
   const { pool } = deps;
   if (m.chatKind !== 'direct') return 'discarded';
@@ -82,6 +106,8 @@ export async function ingestMessage(deps: ConversationDeps, m: InboundMessage): 
           .rows[0].id;
     }
   }
+
+  if (customerId !== null) await refreshName(deps, customerId, m.contact);
 
   const outbound = m.sender !== 'contact';
   const origin = originOf(m.sender, !!teamContactId);

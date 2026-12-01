@@ -53,7 +53,7 @@ export async function startHistory() {
     }
     $('days').innerHTML = days.map((d) => `<section class="day" aria-label="${esc(dayLabel(d.day))}"><h2>${esc(dayLabel(d.day))} <span>· ${d.items.length === 1 ? '1 caso' : `${d.items.length} casos`}</span></h2><div class="day-card">${d.items.map((e) => {
       const how = HOW[e.kind];
-      return `<button type="button" class="row hrow" data-k="${d.day}|${e.case_id}|${e.at}"><span class="who"><span class="av" style="--h:${hue(e.customer_name)}">${esc(initials(e.customer_name))}</span><span><b>${esc(e.customer_name ?? 'Sin nombre')}</b><span class="ph">${esc(phoneText(e.customer_phone))}</span></span></span><span class="prev">${esc(e.wants_now ?? '—')}</span><span class="pillw"><span class="pill st-${how.cls}"><i></i>${how.label}</span>${e.edited ? '<span class="mod" title="Lo modificaste antes de aprobar">· modificado</span>' : ''}</span><span class="ago">${hhmm(e.at)}${ico(I.chevR, 18)}</span></button>`;
+      return `<button type="button" class="row hrow" data-k="${d.day}|${e.case_id}|${e.at}"><span class="who"><span class="av" style="--h:${hue(e.customer_name)}">${esc(initials(e.customer_name))}</span><span><b>${esc(e.customer_name ?? (phoneText(e.customer_phone) || 'Sin nombre'))}</b><span class="ph">${esc(phoneText(e.customer_phone))}</span></span></span><span class="prev">${esc(e.wants_now ?? '—')}</span><span class="pillw"><span class="pill st-${how.cls}"><i></i>${how.label}</span>${e.edited ? '<span class="mod" title="Lo modificaste antes de aprobar">· modificado</span>' : ''}</span><span class="ago">${hhmm(e.at)}${ico(I.chevR, 18)}</span></button>`;
     }).join('')}</div></section>`).join('');
   }
   const render = () => { renderChips(); renderDays(); };
@@ -79,7 +79,7 @@ export async function startHistory() {
     opener = from;
     S.sel = e;
     const how = HOW[e.kind], when = dayLabel(day).replace(/^(Hoy|Ayer) · /, '').replace(/^./, (c) => c.toUpperCase());
-    body.innerHTML = `<div class="mhd"><div class="who2"><span>REGISTRO DEL CASO</span><b id="dn">${esc(e.customer_name ?? 'Sin nombre')}</b></div><button type="button" class="x" data-close aria-label="Cerrar" title="Cerrar">${ico(I.x, 18)}</button></div><div class="mbody"><dl><dt>Fecha</dt><dd>${esc(when)}, ${hhmm(e.at)}</dd><dt>Teléfono</dt><dd>${esc(phoneText(e.customer_phone))}</dd><dt>Pidió</dt><dd>${esc(e.wants_now ?? '—')}</dd><dt>Decisión</dt><dd class="how st-${how.cls}"><i style="width:7px;height:7px;border-radius:4px;background:var(--sd);flex:none"></i>${how.label}${e.edited ? ' · modificado' : ''}</dd></dl><div class="tl"><span class="lbl">LÍNEA DE TIEMPO</span>${timeline(e)}</div></div><div class="mfd">La conversación completa está en WhatsApp.</div>`;
+    body.innerHTML = `<div class="mhd"><div class="who2"><span>REGISTRO DEL CASO</span><b id="dn">${esc(e.customer_name ?? (phoneText(e.customer_phone) || 'Sin nombre'))}</b></div><button type="button" class="x" data-close aria-label="Cerrar" title="Cerrar">${ico(I.x, 18)}</button></div><div class="mbody"><dl><dt>Fecha</dt><dd>${esc(when)}, ${hhmm(e.at)}</dd><dt>Teléfono</dt><dd>${esc(phoneText(e.customer_phone))}</dd><dt>Pidió</dt><dd>${esc(e.wants_now ?? '—')}</dd><dt>Decisión</dt><dd class="how st-${how.cls}"><i style="width:7px;height:7px;border-radius:4px;background:var(--sd);flex:none"></i>${how.label}${e.edited ? ' · modificado' : ''}</dd></dl><div class="tl"><span class="lbl">LÍNEA DE TIEMPO</span>${timeline(e)}</div></div><div class="mfd">La conversación completa está en WhatsApp.</div>`;
     drawer.showModal();
   }
 

@@ -87,7 +87,7 @@ function renderList() {
     for (const i of vis) {
       const st = ST[i.status] ?? ST.to_review!;
       const late = (i.status === 'waiting_customer' || i.status === 'waiting_team' ? i.age_seconds >= 86400 : i.age_seconds >= 7200) && i.status !== 'resolved' && i.status !== 'pending';
-      h += `<button type="button" class="row" data-id="${i.case_id}"><span class="who"><span class="av" style="--h:${hue(i.customer_name)}">${esc(initials(i.customer_name))}</span><span><span class="nm"><b>${esc(i.customer_name ?? 'Sin nombre')}</b>${i.plan_changed ? '<span class="new" title="El plan cambió desde la última vez que lo viste">Nuevo</span>' : ''}</span><span class="ph">${esc(phoneText(i.customer_phone))}</span></span></span><span class="prev">${esc(i.wants_now ?? 'Todavía no hay una propuesta del agente.')}</span><span class="pillw"><span class="pill st-${st.cls}"><i></i>${st.label}</span></span><span class="ago${late ? ' late' : ''}">${esc(ageText(i.age_seconds))}${ico(I.chevR, 18, '2')}</span></button>`;
+      h += `<button type="button" class="row" data-id="${i.case_id}"><span class="who"><span class="av" style="--h:${hue(i.customer_name)}">${esc(initials(i.customer_name))}</span><span><span class="nm"><b>${esc(i.customer_name ?? (phoneText(i.customer_phone) || 'Sin nombre'))}</b>${i.plan_changed ? '<span class="new" title="El plan cambió desde la última vez que lo viste">Nuevo</span>' : ''}</span><span class="ph">${esc(phoneText(i.customer_phone))}</span></span></span><span class="prev">${esc(i.wants_now ?? 'Todavía no hay una propuesta del agente.')}</span><span class="pillw"><span class="pill st-${st.cls}"><i></i>${st.label}</span></span><span class="ago${late ? ' late' : ''}">${esc(ageText(i.age_seconds))}${ico(I.chevR, 18, '2')}</span></button>`;
     }
   }
   $('list').innerHTML = h;
@@ -138,7 +138,7 @@ function lastLine(d: Detail) {
 }
 
 function caseHtml(): string {
-  const d = S.detail!, st = ST[d.case.status] ?? ST.to_review!, plan = d.plan, name = d.customer.name ?? 'Sin nombre';
+  const d = S.detail!, st = ST[d.case.status] ?? ST.to_review!, plan = d.plan, name = d.customer.name ?? (phoneText(d.customer.phone) || 'Sin nombre');
   const cur = segment(d), ask = d.panel_questions.find((q) => q.answer === null);
   const approved = !!d.approval, actionable = (d.case.status === 'to_review' || d.case.status === 'needs_answer') && !approved && !!plan;
   const fields = cur.flatMap((s) => editableFields(s).map((f) => ({ s, f })));

@@ -37,6 +37,17 @@ export function createWaha({
   return {
     resolveLid,
 
+    // Doc WAHA (how-to/contacts): `name` = nombre del contacto (agenda), `pushname` = nombre de perfil; isMyContact false → `name` no es de la agenda.
+    async contactName({ phone }) {
+      if (!phone) return { saved: null, profile: null };
+      const c = await getJson<{ name?: unknown; pushname?: unknown; isMyContact?: unknown }>(
+        `/api/contacts?contactId=${encodeURIComponent(`${phone}@c.us`)}&session=${encodeURIComponent(session)}`,
+        'contacts',
+      );
+      const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+      return { saved: c.isMyContact === false ? null : str(c.name), profile: str(c.pushname) };
+    },
+
     // La ref opaca es la URL del payload: solo se baja del origen de WAHA_URL.
     async downloadMedia(mediaUrl, dest) {
       if (new URL(mediaUrl).origin !== new URL(base).origin) throw new Error('origen de media no permitido');
