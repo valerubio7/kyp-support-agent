@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import type { FastifyReply } from 'fastify';
 import type { RoutePlugin } from '../platform/http.js';
+import { fontFaceCss, fontStream } from './fonts.js';
 import type { PanelAuth } from './auth.js';
 
 /**
@@ -15,30 +17,73 @@ const buildClient = () =>
     if (!r.success) throw new Error(r.logs.join('\n'));
     return r.outputs[0]!.text();
   })).catch((e: unknown) => ((bundle = undefined), Promise.reject(e)));
-const css = () => readFile(new URL('./client/app.css', import.meta.url), 'utf8');
+const css = async () => fontFaceCss + '\n' + (await readFile(new URL('./client/app.css', import.meta.url), 'utf8'));
 
-const shell = `<!doctype html>
+// Íconos de la maqueta (mismos trazos).
+const svg = (d: string, w = 20, sw = '1.8') => `<svg aria-hidden="true" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICONS = {
+  inbox: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6Z"/>',
+  log: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  out: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  chev: '<path d="m15 6-6 6 6 6"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+};
+const SEARCH = `<div class="sw"><label class="sr" for="buscar">Buscar clienta</label>${svg(ICONS.search, 18)}<input id="buscar" type="search" placeholder="Buscar por nombre o teléfono" autocomplete="off"></div>`;
+
+export type View = 'inbox' | 'log';
+const TITLE: Record<View, string> = { inbox: 'Inicio', log: 'Historial' };
+
+const MAIN: Record<View, string> = {
+  inbox: `<header class="mh"><div class="mt"><h1>Inicio</h1></div><div class="mtools"><p class="test"><i></i>Modo prueba: aprobar no envía nada</p>${SEARCH}</div></header>
+<div id="conn"></div><div id="found"></div><div class="chips" id="chips"></div>
+<section aria-label="Clientas" class="list" id="list"><p class="empty-s">Cargando…</p></section>`,
+  log: `<header class="mh"><div class="mt"><h1>Historial</h1><span class="muted" id="total"></span></div><div class="mtools"><p class="test"><i></i>Modo prueba: aprobar no envía nada</p>${SEARCH.replace('Buscar clienta', 'Buscar en el historial')}</div></header>
+<div class="chips" id="chips"></div><div id="days"><p class="empty-s">Cargando…</p></div>`,
+};
+
+const shell = (view: View) => `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>K&amp;P Atención</title>
+<title>${TITLE[view]} · Panel de atención K y P</title>
 <script>(function(){var s;try{s=localStorage.getItem('kyp-theme')}catch(e){}document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')})()</script>
-<link rel="stylesheet" href="/assets/app.css"></head><body>
-<header class="top"><div class="brand"><span class="logo" aria-hidden="true">K&amp;P</span><span>Atención</span></div><div class="tools"><p class="test">Modo prueba: aprobar no envía nada</p><div class="theme" role="group" aria-label="Tema de color"><button type="button" data-t="light" aria-pressed="true">Claro</button><button type="button" data-t="dark" aria-pressed="false">Oscuro</button></div><form class="logout" method="post" action="/logout"><button type="submit" class="btn s g">Salir</button></form></div></header>
-<main id="main"><div class="wrap">
-<nav class="nav" aria-label="Casos por revisar"><button type="button" class="btn arrow" id="prev" aria-label="Caso anterior (flecha izquierda)">&larr;</button><p class="count" id="count" aria-live="polite"></p><button type="button" class="btn arrow" id="next" aria-label="Caso siguiente (flecha derecha)">&rarr;</button></nav>
-<article class="card" id="card" aria-live="polite"><p class="muted">Cargando…</p></article>
-</div></main>
-<div class="scrim" id="scrim" hidden></div>
-<aside id="drawer" role="dialog" aria-modal="true" aria-labelledby="dt" hidden><div class="dh"><h2 id="dt"></h2><button type="button" class="btn s" id="dclose">Cerrar <kbd>Esc</kbd></button></div><div class="thread" id="thread" tabindex="0"></div></aside>
+<link rel="stylesheet" href="/assets/app.css"></head><body data-view="${view}">
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="app">
+<nav class="rail" id="rail" aria-label="Secciones">
+<button type="button" class="brand" id="railtoggle" aria-expanded="false" aria-label="Desplegar menú" title="Desplegar menú"><span class="logo">K&amp;P</span><span class="ex"><span class="ex1">ATENCIÓN AL PÚBLICO</span><span class="ex2">${svg(ICONS.chev, 18, '2')}</span></span></button>
+<a href="/" class="ni" ${view === 'inbox' ? 'aria-current="page"' : ''} title="Inicio" aria-label="Inicio" id="navinbox"><span class="ic">${svg(ICONS.inbox)}<span class="nbc" id="nbc" aria-hidden="true" hidden></span></span><span class="lb">Inicio</span><span class="nbo" id="nbo" hidden></span></a>
+<a href="/historial" class="ni" ${view === 'log' ? 'aria-current="page"' : ''} title="Historial" aria-label="Historial"><span class="ic">${svg(ICONS.log)}</span><span class="lb">Historial</span></a>
+<button type="button" class="ni bottom" id="theme" title="Cambiar a tema oscuro"><span class="ic">${svg(ICONS.moon)}</span><span class="lb">Tema oscuro</span></button>
+<form method="post" action="/logout" class="lo"><button type="submit" class="ni out" title="Cerrar sesión"><span class="ic">${svg(ICONS.out)}</span><span class="lb">Cerrar sesión</span></button></form>
+</nav>
+<main id="main" tabindex="-1">
+${MAIN[view]}
+</main></div>
+${
+  view === 'inbox'
+    ? `<dialog id="case" class="modal" aria-labelledby="cn"><div id="casebody"></div></dialog>
+<dialog id="rcd" class="rc" aria-label="Comprobante"><div class="rcbig"><img id="rcimg" alt="Imagen del mensaje"></div><button class="gbtn" id="rcx" type="button">Cerrar</button></dialog>`
+    : `<dialog id="drawer" class="drawer" aria-labelledby="dn"><div id="drawerbody"></div></dialog>`
+}
 <p id="toast" role="status" aria-live="polite"></p>
-<dialog id="rcd" aria-label="Imagen"><div class="rcbig"><img id="rcimg" alt="Imagen del mensaje"></div><div style="text-align:center"><button class="btn p" id="rcx" type="button">Cerrar</button></div></dialog>
 <script type="module" src="/assets/app.js"></script>
 </body></html>`;
 
 export function panelPage({ requireSession }: Pick<PanelAuth, 'requireSession'>): RoutePlugin {
   return async (scope) => {
     const guard = { preHandler: requireSession };
-    scope.get('/', guard, async (_req, reply) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(shell));
+    const html = (view: View) => async (_req: unknown, reply: FastifyReply) => reply.type('text/html; charset=utf-8').header('cache-control', 'no-store').send(shell(view));
+    scope.get('/', guard, html('inbox'));
+    scope.get('/historial', guard, html('log'));
     scope.get('/assets/app.js', guard, async (_req, reply) => reply.type('text/javascript; charset=utf-8').header('cache-control', 'no-cache').send(await buildClient()));
     scope.get('/assets/app.css', guard, async (_req, reply) => reply.type('text/css; charset=utf-8').header('cache-control', 'no-cache').send(await css()));
+    // Públicas a propósito: la pantalla de ingreso las usa antes de tener sesión y una tipografía no es información sensible.
+    scope.get('/assets/fonts/:name', async (req, reply) => {
+      const stream = fontStream((req.params as { name: string }).name);
+      if (!stream) return reply.code(404).send({ ok: false, error: 'not_found' });
+      return reply.type('font/woff2').header('cache-control', 'public, max-age=604800').send(stream);
+    });
   };
 }

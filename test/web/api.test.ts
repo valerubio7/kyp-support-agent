@@ -77,7 +77,7 @@ const age = (caseId: number, hours: number) => pool.query(`UPDATE cases SET upda
 describe('auth y mismo origen en todas las rutas', () => {
   it('sin sesión: 401 JSON en cada ruta, GET y POST', async () => {
     const { caseId } = await seedCase();
-    for (const url of ['/api/inbox', `/api/cases/${caseId}`, '/api/media/1', '/api/events']) {
+    for (const url of ['/api/inbox', '/api/history', `/api/cases/${caseId}`, '/api/media/1', '/api/events']) {
       const r = await get(url, {});
       expect(r.statusCode).toBe(401);
       expect(r.json()).toEqual({ ok: false, error: 'unauthorized' });
@@ -454,6 +454,50 @@ describe('POST /api/cases/:id/answer', () => {
     expect((await post(`/api/cases/${k.caseId}/answer`, { step_id: otherStep, answer: 'x' })).statusCode).toBe(422);
     expect((await pool.query('SELECT count(*) FROM replan_queue')).rows[0].count).toBe('0');
     expect((await get(`/api/cases/${k.caseId}`)).json().panel_questions[0].answer).toBeNull();
+  });
+});
+
+describe('GET /api/history (S7: Historial)', () => {
+  const when = (id: string | number, iso: string) => pool.query('UPDATE approvals SET approved_at = $2 WHERE case_id = $1', [id, iso]);
+
+  it('aprobaciones y casos dejados pendientes, agrupados por día (hora de Buenos Aires), lo más nuevo primero', async () => {
+    const edited = await seedCase(plan({ wants_now: 'Pagó y pide despacho' }), await customer('Ana Pérez', '5492604123456'));
+    const plain = await seedCase(plan({ wants_now: 'Quiere confirmar su pago' }), await customer('Bea Gómez', '5492995387712'));
+    const old = await seedCase(plan({ wants_now: 'Pago de la semana pasada' }), await customer('Cora Ruiz', '5492611234567'));
+    const later = await seedCase(plan({ wants_now: 'Espera a Katia' }), await customer('Dora Paz', '5493512409934'));
+    const ids = await stepIds(edited.planId);
+    expect((await post(`/api/cases/${edited.caseId}/approve`, { plan_version: 1, edits: { [ids[0]!]: { amount: 1500 } } })).statusCode).toBe(200);
+    expect((await post(`/api/cases/${plain.caseId}/approve`, { plan_version: 1 })).statusCode).toBe(200);
+    expect((await post(`/api/cases/${old.caseId}/approve`, { plan_version: 1 })).statusCode).toBe(200);
+    expect((await post(`/api/cases/${later.caseId}/pending`, { reason: 'esperando a Lucía' })).statusCode).toBe(200);
+    await when(edited.caseId, '2026-11-21T13:20:00Z'); // 10:20 en Buenos Aires
+    await when(plain.caseId, '2026-11-21T02:30:00Z'); // 23:30 del día anterior en Buenos Aires
+    await when(old.caseId, '2026-11-18T21:00:00Z');
+    await pool.query(`UPDATE cases SET updated_at = '2026-11-21T15:00:00Z' WHERE id = $1`, [later.caseId]);
+
+    const r = await get('/api/history');
+    expect(r.statusCode).toBe(200);
+    const b = r.json();
+    expect(b.total).toBe(4);
+    expect(b.days.map((d: { day: string }) => d.day)).toEqual(['2026-11-21', '2026-11-20', '2026-11-18']);
+    expect(b.days[0].items.map((i: { customer_name: string }) => i.customer_name)).toEqual(['Dora Paz', 'Ana Pérez']);
+    expect(b.days[1].items.map((i: { customer_name: string }) => i.customer_name)).toEqual(['Bea Gómez']);
+    const [dora, ana] = b.days[0].items;
+    expect(ana).toMatchObject({ kind: 'approved', case_id: edited.caseId, customer_phone: '549*******456', wants_now: 'Pagó y pide despacho', edited: true, plan_version: 1, reason: null });
+    expect(new Date(ana.at).toISOString()).toBe('2026-11-21T13:20:00.000Z');
+    expect(ana.proposed[0]).toMatchObject({ action: 'register_payment', amount: 1000 });
+    expect(ana.approved[0]).toMatchObject({ action: 'register_payment', amount: 1500 });
+    expect(dora).toMatchObject({ kind: 'pending', case_id: later.caseId, wants_now: 'Espera a Katia', edited: false, reason: 'esperando a Lucía', proposed: null, approved: null });
+    expect(b.days[1].items[0]).toMatchObject({ kind: 'approved', edited: false });
+    expect(b.days[1].items[0].approved).toEqual(b.days[1].items[0].proposed);
+  });
+
+  it('no incluye casos sin aprobar ni resueltos; sin nada, lista vacía', async () => {
+    expect((await get('/api/history')).json()).toEqual({ total: 0, days: [] });
+    const k = await seedCase();
+    await seedCase();
+    await setCaseStatus(pool, k.caseId, 'resolved');
+    expect((await get('/api/history')).json()).toEqual({ total: 0, days: [] });
   });
 });
 

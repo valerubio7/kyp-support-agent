@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import type { RoutePlugin } from '../platform/http.js';
+import { fontFaceCss } from './fonts.js';
 
 const bunPassword = (globalThis as unknown as { Bun: { password: { verify(p: string, h: string): Promise<boolean>; hash(p: string, o: { algorithm: 'argon2id' }): Promise<string> } } }).Bun.password;
 
@@ -18,16 +19,47 @@ const SESSION_MS = 12 * 3600_000;
 const MAX_FAILS = 5;
 const WINDOW_MS = 15 * 60_000;
 
-const page = (title: string, body: string) =>
-  `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title></head><body><main>${body}</main></body></html>`;
+// Pantalla de ingreso de la maqueta (panel-atencion-kyp.html, "Main") sin el campo Usuario: hay una sola contraseña (S1).
+// El CSS va en línea y las fuentes son públicas (/assets/fonts): la página de ingreso no puede pedir nada que exija sesión.
+const loginCss = `${fontFaceCss}
+*{box-sizing:border-box}body{margin:0}
+.wrap{min-height:100vh;padding:40px 20px;display:flex;align-items:center;justify-content:center;background:#2A2140;color:#1F1B2E;font:15px/1.5 Inter,system-ui,sans-serif}
+form{width:100%;max-width:400px;background:#fff;border-radius:32px;padding:44px 34px 36px;box-shadow:0 30px 70px #0E091C66;display:flex;flex-direction:column;gap:20px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:10px}
+.logo{width:64px;height:64px;border-radius:32px;background:#55389A;color:#fff;display:grid;place-items:center;font:600 20px Fraunces,Georgia,serif;letter-spacing:-.02em}
+.brand span:last-child{font-weight:600;font-size:13px;color:#55389A;letter-spacing:.08em}
+.f{display:flex;flex-direction:column;gap:6px}
+label{font-weight:600;font-size:13px;color:#4A4558;padding-left:18px}
+.pw{position:relative}
+input{font:inherit;width:100%;min-height:52px;border:1.5px solid transparent;border-radius:26px;padding:12px 58px 12px 20px;background:#F3EFFA;color:#1F1B2E}
+input.bad{border-color:#C2475A}
+input:focus{outline:none;border-color:#55389A;background:#fff}
+#eye{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;border-radius:22px;background:transparent;color:#55389A;display:grid;place-items:center;cursor:pointer}
+#eye:hover{background:#E9E2F6}
+#eye:focus-visible,#go:focus-visible{outline:3px solid #B7ABD6;outline-offset:3px}
+#eye svg+svg,#eye[aria-pressed=true] svg:first-child{display:none}#eye[aria-pressed=true] svg+svg{display:block}
+[role=alert]{display:flex;align-items:center;gap:10px;background:#FBE9EB;color:#8A2432;border-radius:20px;padding:10px 16px;font-size:14px;font-weight:500;margin:0}
+#go{font:600 16px/1 Inter,system-ui,sans-serif;letter-spacing:.02em;margin-top:2px;min-height:56px;border:0;border-radius:28px;padding:0 28px;background:#55389A;color:#fff;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:0 10px 22px #2A214040;cursor:pointer;transition:filter .18s ease,box-shadow .18s ease,transform .18s ease}
+#go:hover{filter:brightness(1.1);box-shadow:0 14px 28px #2A214055;transform:translateY(-1px)}
+#go:active{transform:none;filter:brightness(.97)}
+#go svg{transition:transform .18s ease}#go:hover svg{transform:translateX(4px)}
+#go .sp{display:none;width:16px;height:16px;border-radius:8px;border:2px solid #FFFFFF55;border-top-color:#fff;animation:spin .8s linear infinite}
+#go.ld{background:#7A68A8;pointer-events:none}#go.ld svg{display:none}#go.ld .sp{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#go,#go svg{transition:none}#go .sp{animation:none}}`;
+
+const loginJs = `(function(){var i=document.getElementById('password'),e=document.getElementById('eye'),b=document.getElementById('go');
+e.onclick=function(){var s=i.type==='password';i.type=s?'text':'password';e.setAttribute('aria-pressed',String(s));e.setAttribute('aria-label',s?'Ocultar contraseña':'Mostrar contraseña')};
+document.querySelector('form').addEventListener('submit',function(){b.classList.add('ld');b.firstElementChild.textContent='Ingresando…'})})()`;
 
 const loginPage = (error = '') =>
-  page(
-    'Ingresar',
-    `<h1>Ingresar al panel</h1><form method="post" action="/login"><label for="password">Contraseña</label> <input id="password" name="password" type="password" autocomplete="current-password" autofocus required>${
-      error ? `<p role="alert">${error}</p>` : ''
-    }<button type="submit">Ingresar</button></form>`,
-  );
+  `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ingresar · Panel de atención K y P</title><style>${loginCss}</style></head><body><main class="wrap"><form method="post" action="/login"><div class="brand"><span class="logo" aria-hidden="true">K&amp;P</span><span>ATENCIÓN AL PÚBLICO</span></div><div class="f"><label for="password">Contraseña</label><div class="pw"><input id="password" name="password" type="password" autocomplete="current-password" autofocus required${
+    error ? ' class="bad"' : ''
+  }><button type="button" id="eye" aria-label="Mostrar contraseña" aria-pressed="false"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-3.2 4.1M6.3 6.4A16.6 16.6 0 0 0 2.5 12s3.5 7 9.5 7a9.6 9.6 0 0 0 4.6-1.2"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button></div></div>${
+    error
+      ? `<p role="alert"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg><span>${error}</span></p>`
+      : ''
+  }<button type="submit" id="go"><span>Ingresar</span><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span class="sp" aria-hidden="true"></span></button></form></main><script>${loginJs}</script></body></html>`;
 
 const sign = (secret: string, payload: string) => createHmac('sha256', secret).update(payload).digest('base64url');
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import type pg from 'pg';
 import { buildServer } from '../../src/platform/http.js';
 import { panelAuth } from '../../src/web/auth.js';
-import { buildEdits, editableFields, keyAction, money, proposalText, queue, type Step } from '../../src/web/client/format.js';
+import { buildEdits, dayLabel, editLines, editableFields, matchesQuery, money, queue, stepView, type Step } from '../../src/web/client/format.js';
 import { panelPage } from '../../src/web/page.js';
 
 async function boot() {
@@ -13,13 +13,16 @@ async function boot() {
 }
 
 describe('página y assets', () => {
-  it('GET / sin sesión redirige a /login; con sesión devuelve el shell en español', async () => {
+  it('GET / y /historial sin sesión redirigen a /login; con sesión devuelven el shell de la maqueta en español', async () => {
     const { app, cookie } = await boot();
-    const anon = await app.inject('/');
-    expect([anon.statusCode, anon.headers.location]).toEqual([302, '/login']);
+    for (const u of ['/', '/historial']) expect([(await app.inject(u)).statusCode, (await app.inject(u)).headers.location]).toEqual([302, '/login']);
     const ok = await app.inject({ url: '/', headers: { cookie } });
     expect(ok.statusCode).toBe(200);
-    for (const t of ['Modo prueba: aprobar no envía nada', 'Oscuro', 'type="module" src="/assets/app.js"', '/assets/app.css', 'id="drawer"']) expect(ok.body).toContain(t);
+    for (const t of ['Modo prueba: aprobar no envía nada', 'type="module" src="/assets/app.js"', '/assets/app.css', 'Inicio', 'Historial', 'Cerrar sesión', 'id="theme"', 'Saltar al contenido']) expect(ok.body).toContain(t);
+    // Pantallas de la maqueta sin backend: no aparecen en la navegación.
+    for (const t of ['Pedirle al agente', 'Configuración', 'Personalidad', 'Reglas del negocio', 'Conexiones']) expect(ok.body).not.toContain(t);
+    const h = await app.inject({ url: '/historial', headers: { cookie } });
+    expect([h.statusCode, h.body.includes('<h1>Historial</h1>'), h.body.includes('aria-current="page"')]).toEqual([200, true, true]);
   });
 
   it('los assets exigen sesión y, con sesión, el JS se empaqueta y el CSS sale', async () => {
@@ -28,10 +31,37 @@ describe('página y assets', () => {
     const js = await app.inject({ url: '/assets/app.js', headers: { cookie } });
     expect([js.statusCode, js.headers['content-type']]).toEqual([200, 'text/javascript; charset=utf-8']);
     expect(js.body).toContain('/api/inbox');
+    expect(js.body).toContain('/api/history');
     expect(js.body).not.toContain('import{'); // empaquetado en un solo archivo
     const css = await app.inject({ url: '/assets/app.css', headers: { cookie } });
     expect([css.statusCode, css.headers['content-type']]).toEqual([200, 'text/css; charset=utf-8']);
     expect(css.body).toContain('prefers-reduced-motion');
+    expect(css.body).toContain('[data-theme=dark]'); // tema oscuro
+  });
+
+  it('tipografías locales: Inter y Fraunces salen de /assets/fonts sin sesión, el resto es 404, y no hay URLs externas', async () => {
+    const { app, cookie } = await boot();
+    for (const n of ['inter-400.woff2', 'inter-700.woff2', 'fraunces-500.woff2', 'fraunces-600.woff2']) {
+      const r = await app.inject(`/assets/fonts/${n}`);
+      expect([r.statusCode, r.headers['content-type']]).toEqual([200, 'font/woff2']);
+      expect(r.rawPayload.subarray(0, 4).toString()).toBe('wOF2');
+    }
+    for (const n of ['inter-300.woff2', '..%2Fpackage.json', 'x']) expect((await app.inject(`/assets/fonts/${n}`)).statusCode).toBe(404);
+    const css = (await app.inject({ url: '/assets/app.css', headers: { cookie } })).body;
+    const login = (await app.inject('/login')).body;
+    for (const body of [css, login, (await app.inject({ url: '/', headers: { cookie } })).body]) expect(body).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
+    expect(css).toContain('font-family:Inter');
+    expect(css).toContain('font-family:Fraunces');
+    expect(login).toContain('/assets/fonts/inter-400.woff2'); // el login también usa las fuentes locales
+  });
+
+  it('el login es el de la maqueta con solo la contraseña y el mismo contrato POST /login', async () => {
+    const { app } = await boot();
+    const b = (await app.inject('/login')).body;
+    expect(b).toContain('method="post" action="/login"');
+    expect(b.match(/<input /g)).toHaveLength(1);
+    for (const t of ['name="password"', 'type="password"', 'autocomplete="current-password"', '<label for="password">Contraseña</label>', 'ATENCIÓN AL PÚBLICO', 'prefers-reduced-motion']) expect(b).toContain(t);
+    expect(b).not.toContain('Usuario');
   });
 });
 
@@ -41,11 +71,14 @@ describe('cliente: funciones puras', () => {
   it('money y propuesta en español llano', () => {
     expect(money(120000)).toBe('$120.000');
     expect(money(-15000)).toBe('-$15.000');
-    expect(proposalText(step({ action: 'register_payment', payload: { amount: 120000, account: 'GALICIA K Y P' } }))).toBe('Registrar pago de $120.000 en GALICIA K Y P');
-    expect(proposalText(step({ action: 'dispatch', payload: { group_id: 'G1947' } }))).toBe('Despachar la bolsa G1947');
-    expect(proposalText(step({ type: 'customer_message', payload: { text: 'Hola' } }))).toBeNull();
-    for (const s of [step({ action: 'team_task', payload: { description: 'x' } }), step({ type: 'backoffice_change', action: 'create_ticket', payload: { ticket_type: 'a', summary: 'b' } })])
-      expect(proposalText(s)).not.toMatch(/team_task|create_ticket|panel_question|tramo/);
+    expect(stepView(step({ action: 'register_payment', payload: { amount: 120000, account: 'GALICIA K Y P', operation_number: '8841' } }))).toEqual({ title: 'Registrar pago de $120.000', detail: 'Cuenta GALICIA K Y P · op. 8841' });
+    expect(stepView(step({ action: 'dispatch', payload: { group_id: 'G1947' } }))?.title).toBe('Pasar el pedido G1947 a despacho');
+    expect(stepView(step({ type: 'customer_message', payload: { text: 'Hola' } }))?.title).toBe('Responderle');
+    expect(stepView(step({ type: 'panel_question', payload: {} }))).toBeNull();
+    for (const s of [step({ action: 'team_task', payload: { description: 'x' } }), step({ type: 'backoffice_change', action: 'create_ticket', payload: { ticket_type: 'a', summary: 'b' } })]) {
+      const v = stepView(s)!;
+      expect(v.title + v.detail).not.toMatch(/team_task|create_ticket|panel_question|tramo/);
+    }
   });
 
   it('buildEdits manda solo lo que cambió y solo campos de la lista blanca', () => {
@@ -72,14 +105,13 @@ describe('cliente: funciones puras', () => {
     expect(queue(items, { 1: 0 }).map((i) => i.case_id)).toEqual([1, 3, 4]); // plan nuevo: vuelve
   });
 
-  it('teclado: atajos, escribiendo no, drawer solo Esc', () => {
-    const ctx = { drawerOpen: false, mode: 'view' as const, typing: false };
-    const k = (key: string, c = ctx, extra = {}) => keyAction({ key, ...extra }, c);
-    expect([k('a'), k('C'), k('d'), k('v'), k('ArrowLeft'), k('ArrowRight'), k('x')]).toEqual(['approve', 'edit', 'later', 'conversation', 'prev', 'next', null]);
-    expect(k('a', { ...ctx, typing: true })).toBeNull();
-    expect(k('a', ctx, { ctrlKey: true })).toBeNull();
-    expect(k('Escape', { ...ctx, mode: 'edit' })).toBe('cancel');
-    expect(k('a', { ...ctx, mode: 'edit' })).toBeNull();
-    expect([k('Escape', { ...ctx, drawerOpen: true }), k('a', { ...ctx, drawerOpen: true })]).toEqual(['close', null]);
+  it('historial: etiquetas de día, líneas de lo editado y búsqueda sin acentos', () => {
+    expect(dayLabel('2026-11-21', '2026-11-21')).toBe('Hoy · sábado 21 de noviembre');
+    expect(dayLabel('2026-11-20', '2026-11-21')).toBe('Ayer · viernes 20 de noviembre');
+    expect(dayLabel('2026-11-18', '2026-11-21')).toBe('Miércoles 18 de noviembre');
+    expect(editLines([{ type: 'backoffice_change', action: 'register_payment', amount: 1000, account: 'MP' }], [{ type: 'backoffice_change', action: 'register_payment', amount: 1500, account: 'MP' }])).toEqual(['Monto: $1.000 → $1.500']);
+    expect(matchesQuery('maria', 'María Pérez', '549*******456')).toBe(true);
+    expect(matchesQuery('456', 'Ana', '549*******456')).toBe(true);
+    expect(matchesQuery('zzz', 'Ana', null)).toBe(false);
   });
 });

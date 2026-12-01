@@ -25,6 +25,9 @@ export interface PanelApiDeps extends Pick<PanelAuth, 'requireSession' | 'requir
 // shortcut: una espera está "vencida" a las 24 h de que el caso quedó en espera (cases.updated_at; los pasos wait no guardan fecha), fijo en código; pasar a configuración si Katia quiere otro plazo.
 const OVERDUE_HOURS = 24;
 const INBOX_LIMIT = 200;
+// shortcut: la zona horaria del negocio está fija en código (los días del historial se cortan a medianoche de Buenos Aires); pasar a configuración si hay más de una zona.
+const TZ = 'America/Argentina/Buenos_Aires';
+const HISTORY_LIMIT = 500;
 const TABS = ['attention', 'waiting', 'pending', 'resolved'] as const;
 
 const fail = (reply: FastifyReply, code: number, error: string, message: string, extra: Record<string, unknown> = {}) =>
@@ -142,6 +145,34 @@ export function panelApi({ pool, backoffice, mediaDir, requireSession, requireSa
           plan_changed: r.last_viewed_plan_version > 0 && r.plan_version > r.last_viewed_plan_version,
         })),
       };
+    });
+
+    // Historial: aprobaciones registradas + casos dejados pendientes (de estos solo queda el estado actual y su motivo), agrupados por día.
+    scope.get('/api/history', read, async () => {
+      const rows = (
+        await pool.query(
+          `WITH h AS (
+             SELECT 'approved'::text AS kind, a.case_id, a.approved_at AS at, a.plan_version, a.edited, a.proposed, a.approved, NULL::text AS reason, p.wants_now
+               FROM approvals a JOIN plans p ON p.id = a.plan_id
+             UNION ALL
+             SELECT 'pending', c.id, c.updated_at, p.version, false, NULL::jsonb, NULL::jsonb, c.pending_reason, p.wants_now
+               FROM cases c LEFT JOIN plans p ON p.id = c.current_plan_id WHERE c.status = 'pending'
+           )
+           SELECT h.*, cu.name, cu.phone, to_char(h.at AT TIME ZONE $1, 'YYYY-MM-DD') AS day
+             FROM h JOIN cases c ON c.id = h.case_id JOIN customers cu ON cu.id = c.customer_id
+            ORDER BY h.at DESC, h.case_id DESC LIMIT ${HISTORY_LIMIT}`,
+          [TZ],
+        )
+      ).rows;
+      const days: { day: string; items: unknown[] }[] = [];
+      for (const r of rows) {
+        if (days[days.length - 1]?.day !== r.day) days.push({ day: r.day, items: [] });
+        days[days.length - 1]!.items.push({
+          kind: r.kind, case_id: Number(r.case_id), customer_name: r.name, customer_phone: maskPhone(r.phone), wants_now: r.wants_now,
+          at: r.at, edited: r.edited, plan_version: r.plan_version, reason: r.reason, proposed: r.proposed, approved: r.approved,
+        });
+      }
+      return { total: rows.length, days };
     });
 
     scope.get('/api/cases/:id', read, async (req, reply) => {

@@ -63,7 +63,7 @@ describe('panel auth (S1)', () => {
     expect(anon.headers.location).toBe('/login');
     const ok = await app.inject({ url: '/', headers: { cookie: await goodCookie(app) } });
     expect(ok.statusCode).toBe(200);
-    expect(ok.body).toContain('Atención');
+    expect(ok.body).toContain('Panel de atención K y P'); // copy nueva del shell (S7); antes buscaba la marca "Atención"
   });
 
   it('cookie manipulada, mal formada, vencida o firmada con otro secreto → rechazada', async () => {
